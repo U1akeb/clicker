@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MOBILE_DIR="$ROOT_DIR/mobile"
+OUT_DIR="$MOBILE_DIR/build/app/outputs/flutter-apk"
+APKS_DIR="$ROOT_DIR/apks"
+
+cd "$MOBILE_DIR"
+flutter build apk --release --split-per-abi
+
+mkdir -p "$APKS_DIR"
+for abi in arm64-v8a armeabi-v7a x86_64; do
+  SRC="$OUT_DIR/app-${abi}-release.apk"
+  if [[ -f "$SRC" ]]; then
+    cp "$SRC" "$APKS_DIR/clicker-${abi}.apk"
+  fi
+done
+
+if [[ -f "$APKS_DIR/clicker-arm64-v8a.apk" ]]; then
+  cp "$APKS_DIR/clicker-arm64-v8a.apk" "$ROOT_DIR/clicker.apk"
+fi
+
+ls -lh "$APKS_DIR" "$ROOT_DIR/clicker.apk"
+

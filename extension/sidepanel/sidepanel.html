@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Clicker | Browser Controller</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="title-row">
+      <h1>Clicker</h1>
+      <span id="status-badge" class="status-badge" role="status" aria-live="polite">Connecting…</span>
+    </div>
+    <p class="subtitle">Visual cursor &amp; browser automation</p>
+  </header>
+
+  <main class="panel-main">
+    <section class="card" aria-labelledby="controls-heading">
+      <h2 id="controls-heading">Controls</h2>
+      <div class="button-grid">
+        <button id="pause-btn" type="button" class="btn primary">Pause</button>
+        <button id="stop-btn" type="button" class="btn danger">Emergency Stop</button>
+      </div>
+      <div class="button-row">
+        <button id="demo-btn" type="button" class="btn secondary">Test Cursor Demo</button>
+        <button id="reconnect-btn" type="button" class="btn secondary">Reconnect</button>
+      </div>
+      <p id="feedback-line" class="feedback" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" aria-labelledby="settings-heading">
+      <h2 id="settings-heading">Settings</h2>
+
+      <div class="field">
+        <div class="field-header">
+          <label for="speed-range">Cursor glide speed</label>
+          <output id="speed-value" for="speed-range">320 ms</output>
+        </div>
+        <input id="speed-range" type="range" min="25" max="900" step="15" value="320">
+      </div>
+
+      <label class="toggle-row" for="highlight-toggle">
+        <input id="highlight-toggle" type="checkbox" checked>
+        <span>Highlight target box before click</span>
+      </label>
+
+      <label class="toggle-row" for="debugger-toggle">
+        <input id="debugger-toggle" type="checkbox" checked>
+        <span>Use trusted debugger clicks &amp; typing</span>
+      </label>
+
+      <form id="ws-form" class="field">
+        <label for="ws-url">Local server WebSocket URL</label>
+        <div class="input-row">
+          <input id="ws-url" type="url" value="ws://127.0.0.1:3847/ws" required>
+          <button type="submit" class="btn secondary">Save</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card log-card" aria-labelledby="log-heading">
+      <div class="section-header">
+        <h2 id="log-heading">Activity Log</h2>
+        <button id="clear-logs-btn" type="button" class="btn ghost">Clear</button>
+      </div>
+      <ul id="log-list" class="log-list"></ul>
+      <p id="empty-logs" class="empty-note">No actions yet. Start the local server to control Chrome.</p>
+    </section>
+  </main>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>
+

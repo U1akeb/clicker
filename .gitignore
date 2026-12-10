@@ -1,0 +1,21 @@
+# Node / server runtime & secrets
+node_modules/
+config/remote-auth.json
+config/remote-chat.json
+*.log
+
+# Built APKs
+*.apk
+
+# Flutter / Android / IDE build artifacts
+mobile/build/
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/android/.gradle/
+mobile/android/app/debug/
+mobile/android/app/profile/
+mobile/android/app/release/
+mobile/android/local.properties
+mobile/linux/flutter/ephemeral/
+.DS_Store

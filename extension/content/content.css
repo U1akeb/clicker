@@ -1,0 +1,12 @@
+/* Host isolation for Clicker's Shadow DOM overlay. */
+#clicker-ext-host {
+  all: initial;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  pointer-events: none !important;
+  z-index: 2147483647 !important;
+  overflow: visible !important;
+}
+

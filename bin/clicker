@@ -1,0 +1,300 @@
+#!/usr/bin/env node
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { callBatch, callServer, getHealth } from '../lib/client.js';
+import { handleFormCli } from '../forms/google-form.js';
+import { handleTelegramCli } from '../telegram/telegram.js';
+import { ensureAuthToken } from '../server/chat-store.js';
+
+function buildTarget(positionals, values) {
+  const target = {};
+  if (values.ref) target.ref = values.ref;
+  else if (positionals[0] && /^e\d+$/.test(positionals[0])) target.ref = positionals[0];
+  else if (positionals[0] && !values.text && !values.selector) target.text = positionals[0];
+
+  if (values.text) target.text = values.text;
+  if (values.near) target.nearText = values.near;
+  if (values.selector) target.selector = values.selector;
+  if (values.x !== undefined && values.y !== undefined) {
+    target.x = Number(values.x);
+    target.y = Number(values.y);
+  }
+  return target;
+}
+
+function printHelp() {
+  console.log(`Usage: clicker <command> [options]
+
+Commands:
+  status                         Check local server & Chrome extension connection
+  tabs                           List open Chrome tabs
+  open <url>                     Open a URL in a new tab
+  navigate <url> [--tab ID]      Navigate active or target tab to URL
+  activate <tabId>               Focus a tab by ID
+  snapshot [--tab ID] [--query TEXT] [--viewport] [--meta] [--limit N]
+  query <selector> [--tab ID] [--viewport] [--limit N]
+  read [--tab ID] [--viewport]   Read visible text from page
+  move [ref] [--text T] [--near N] [--selector CSS] [--x X --y Y] [--speed MS] [--tab ID]
+  hover [ref] [--text T] [--near N] [--selector CSS] [--x X --y Y] [--speed MS] [--tab ID]
+  click [ref] [--text T] [--near N] [--selector CSS] [--x X --y Y] [--double] [--right] [--speed MS] [--tab ID]
+  type <text> [--ref R | --textTarget T | --selector CSS] [--enter] [--settle MS] [--waitClear MS] [--clear] [--speed MS] [--tab ID]
+  select [ref] [--selector CSS] --value V [--speed MS] [--tab ID]
+  key <keyName> [--tab ID]       Send key (Enter, Escape, Tab, ArrowDown, ...)
+  scroll <dy> [--dx N] [--ref R | --text T] [--tab ID]
+  batch <file.json> [--tab ID]   Run batch steps JSON file in one round-trip
+  screenshot [--out FILE] [--tab ID]
+  demo [--tab ID]                Run visual cursor demo on active tab
+  detach [--tab ID]              Detach Chrome debugger
+  tg <subcommand>                Telegram-specialized commands (run 'clicker tg --help')
+  form <subcommand>              Google Form auto-fill commands (run 'clicker form --help')
+  remote-info                    Show mobile app Bearer token, LAN IP, and tunnel command
+`);
+}
+
+async function main() {
+  const [, , command, ...rest] = process.argv;
+  if (!command || command === '--help' || command === '-h') {
+    printHelp();
+    return;
+  }
+
+  if (command === 'tg') {
+    await handleTelegramCli(rest);
+    return;
+  }
+
+  if (command === 'form') {
+    await handleFormCli(rest);
+    return;
+  }
+
+    return;
+  }
+
+  const { values, positionals } = parseArgs({
+    args: rest,
+    allowPositionals: true,
+    options: {
+      tab: { type: 'string' },
+      query: { type: 'string' },
+      limit: { type: 'string' },
+      viewport: { type: 'boolean', default: false },
+      meta: { type: 'boolean', default: false },
+      ref: { type: 'string' },
+      text: { type: 'string' },
+      textTarget: { type: 'string' },
+      near: { type: 'string' },
+      selector: { type: 'string' },
+      x: { type: 'string' },
+      y: { type: 'string' },
+      dx: { type: 'string' },
+      speed: { type: 'string' },
+      settle: { type: 'string' },
+      waitClear: { type: 'string' },
+      clear: { type: 'boolean', default: false },
+      double: { type: 'boolean', default: false },
+      right: { type: 'boolean', default: false },
+      enter: { type: 'boolean', default: false },
+      value: { type: 'string' },
+      out: { type: 'string' }
+    }
+  });
+
+  const tabId = values.tab !== undefined ? Number(values.tab) : undefined;
+  const speedMs = values.speed !== undefined ? Number(values.speed) : undefined;
+
+  switch (command) {
+    case 'status': {
+      const health = await getHealth();
+      let extStatus = null;
+      if (health.connected) {
+        extStatus = await callServer('status');
+      }
+      console.log(JSON.stringify({ server: health, extension: extStatus }, null, 2));
+      break;
+    }
+    case 'tabs':
+      console.log(JSON.stringify(await callServer('list_tabs'), null, 2));
+      break;
+    case 'open':
+      console.log(JSON.stringify(await callServer('open_tab', { url: positionals[0] }), null, 2));
+      break;
+    case 'navigate':
+      console.log(JSON.stringify(await callServer('navigate', { tabId, url: positionals[0] }), null, 2));
+      break;
+    case 'activate':
+      console.log(
+        JSON.stringify(await callServer('activate_tab', { tabId: Number(positionals[0] ?? tabId) }), null, 2)
+      );
+      break;
+    case 'snapshot':
+      console.log(
+        JSON.stringify(
+          await callServer('snapshot', {
+            tabId,
+            query: values.query,
+            viewportOnly: values.viewport,
+            includeMeta: values.meta,
+            limit: values.limit ? Number(values.limit) : undefined
+          }),
+          null,
+          2
+        )
+      );
+      break;
+    case 'query':
+      console.log(
+        JSON.stringify(
+          await callServer('query_dom', {
+            tabId,
+            selector: positionals[0],
+            viewportOnly: values.viewport,
+            limit: values.limit ? Number(values.limit) : undefined
+          }),
+          null,
+          2
+        )
+      );
+      break;
+    case 'read':
+      console.log(
+        JSON.stringify(await callServer('read_text', { tabId, viewportOnly: values.viewport }), null, 2)
+      );
+      break;
+    case 'move':
+    case 'hover':
+      console.log(
+        JSON.stringify(
+          await callServer(command, { tabId, speedMs, target: buildTarget(positionals, values) }),
+          null,
+          2
+        )
+      );
+      break;
+    case 'click':
+      console.log(
+        JSON.stringify(
+          await callServer('click', {
+            tabId,
+            speedMs,
+            target: buildTarget(positionals, values),
+            double: values.double,
+            right: values.right
+          }),
+          null,
+          2
+        )
+      );
+      break;
+    case 'type':
+      console.log(
+        JSON.stringify(
+          await callServer('type', {
+            tabId,
+            speedMs,
+            text: positionals[0] ?? '',
+            ref: values.ref,
+            textTarget: values.textTarget,
+            selector: values.selector,
+            clearFirst: values.clear,
+            enter: values.enter,
+            settleMs: values.settle !== undefined ? Number(values.settle) : undefined,
+            waitClearMs: values.waitClear !== undefined ? Number(values.waitClear) : undefined
+          }),
+          null,
+          2
+        )
+      );
+      break;
+    case 'key':
+      console.log(
+        JSON.stringify(await callServer('key', { tabId, key: positionals[0] || 'Enter' }), null, 2)
+      );
+      break;
+    case 'select':
+      console.log(
+        JSON.stringify(
+          await callServer('select', {
+            tabId,
+            speedMs,
+            target: buildTarget(positionals, values),
+            value: values.value ?? positionals[1]
+          }),
+          null,
+          2
+        )
+      );
+      break;
+    case 'scroll':
+      console.log(
+        JSON.stringify(
+          await callServer('scroll', {
+            tabId,
+            deltaX: values.dx ? Number(values.dx) : 0,
+            deltaY: Number(positionals[0] ?? 400),
+            target:
+              values.ref || values.text || values.selector
+                ? buildTarget([], values)
+                : undefined
+          }),
+          null,
+          2
+        )
+      );
+      break;
+    case 'batch': {
+      const raw = await fs.readFile(path.resolve(positionals[0]), 'utf8');
+      const steps = JSON.parse(raw);
+      console.log(JSON.stringify(await callBatch(tabId, steps), null, 2));
+      break;
+    }
+    case 'screenshot': {
+      const result = await callServer('screenshot', { tabId });
+      const outPath = path.resolve(values.out || `/tmp/clicker-shot-${Date.now()}.png`);
+      const base64 = result.dataUrl.replace(/^data:image\/png;base64,/, '');
+      await fs.writeFile(outPath, Buffer.from(base64, 'base64'));
+      console.log(JSON.stringify({ tabId: result.tabId, title: result.title, url: result.url, file: outPath }, null, 2));
+      break;
+    }
+    case 'demo':
+      console.log(JSON.stringify(await callServer('demo', { tabId }), null, 2));
+      break;
+    case 'detach':
+      console.log(JSON.stringify(await callServer('detach', { tabId }), null, 2));
+      break;
+    case 'remote-info': {
+      const token = await ensureAuthToken();
+      const nets = os.networkInterfaces();
+      const lanIps = [];
+      for (const list of Object.values(nets)) {
+        for (const info of list || []) {
+          if (info.family === 'IPv4' && !info.internal) {
+            lanIps.push(info.address);
+          }
+        }
+      }
+      console.log(
+        JSON.stringify(
+          {
+            localUrl: 'http://127.0.0.1:3847',
+            lanIps,
+            bearerToken: token,
+            tunnelHint: 'cloudflared tunnel --url http://127.0.0.1:3847'
+          },
+          null,
+          2
+        )
+      );
+      break;
+    }
+    default:
+      throw new Error(`Unknown command: ${command}`);
+  }
+}
+
+main().catch((err) => {
+  console.error(`Error: ${err.message}`);
+  process.exit(1);
+});

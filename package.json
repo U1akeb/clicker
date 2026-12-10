@@ -1,0 +1,14 @@
+{
+  "name": "clicker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Visual cursor Chrome Extension and local CLI controller.",
+  "bin": {
+    "clicker": "./bin/clicker"
+  },
+  "scripts": {
+    "start": "node server/server.js",
+  }
+}
+
