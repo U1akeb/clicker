@@ -2,6 +2,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { callBatch, callServer, getHealth, request } from '../lib/client.js';
@@ -58,7 +59,36 @@ Commands:
   agent set <type> [--cwd DIR]   Use an agent: ${Object.keys(AGENT_PRESETS).join(', ')}, antigravity, none
   agent set command -- <argv…>   Use any command; {prompt} is replaced by the task text
   remote-info                    Show how to connect the phone app
+  mcp                            Run Clicker as an MCP server (for AI agents)
+  mcp install <claude|print>     Add Clicker's tools to an agent (print = config for any other agent)
 `);
+}
+
+const CLICKER_BIN = fileURLToPath(import.meta.url);
+
+async function handleMcpCli(args) {
+  if (args[0] !== 'install') {
+    const { startMcpServer } = await import('../server/mcp.js');
+    startMcpServer();
+    return;
+  }
+  const target = args[1] || 'print';
+  if (target === 'claude') {
+    execFileSync('claude', ['mcp', 'add', '--scope', 'user', 'clicker', '--', process.execPath, CLICKER_BIN, 'mcp'], {
+      stdio: 'inherit'
+    });
+    console.log('Clicker tools added to Claude Code. Check with: claude mcp list');
+    return;
+  }
+  console.log(`Add this MCP server to your agent's config:
+
+  Command: ${process.execPath} ${CLICKER_BIN} mcp
+
+Most agents (Claude Desktop, Cursor, Antigravity, Gemini CLI) use:
+${JSON.stringify({ mcpServers: { clicker: { command: process.execPath, args: [CLICKER_BIN, 'mcp'] } } }, null, 2)}
+
+OpenCode (opencode.json):
+${JSON.stringify({ mcp: { clicker: { type: 'local', command: [process.execPath, CLICKER_BIN, 'mcp'] } } }, null, 2)}`);
 }
 
 function isInstalled(cmd) {
@@ -123,6 +153,11 @@ async function main() {
 
   if (command === 'agent') {
     await handleAgentCli(rest);
+    return;
+  }
+
+  if (command === 'mcp') {
+    await handleMcpCli(rest);
     return;
   }
 

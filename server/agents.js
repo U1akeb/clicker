@@ -11,7 +11,7 @@ const MAX_REPLY_CHARS = 12000;
 export const AGENT_PRESETS = {
   claude: {
     label: 'Claude Code',
-    command: ['claude', '-p', '{prompt}', '--allowedTools', 'Bash(clicker:*)', 'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch']
+    command: ['claude', '-p', '{prompt}', '--allowedTools', 'Bash(clicker:*)', 'mcp__clicker', 'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch']
   },
   opencode: {
     label: 'OpenCode',
@@ -57,7 +57,7 @@ export function buildAgentPrompt({ userText, history = [], conversationId, reply
 
   const lines = [
     'You are handling a message the user sent from the Clicker phone app.',
-    'Clicker can control this PC\'s Chrome browser. Use the `clicker` CLI for that:',
+    'Clicker can control this PC\'s Chrome browser. Prefer the clicker MCP tools (browser_*, phone_send) if you have them; otherwise use the `clicker` CLI:',
     '  clicker tabs | clicker open <url> | clicker snapshot --viewport | clicker read --viewport',
     '  clicker click "<text>" | clicker type "<text>" --enter | clicker screenshot | clicker --help',
     '',

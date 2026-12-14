@@ -291,7 +291,8 @@ async function executeCommand(action, params = {}) {
   switch (action) {
     case 'status': {
       const [settings, session] = await Promise.all([getSettings(), getSessionState()]);
-      return { settings, session };
+      const { authKey, ...safeSettings } = settings;
+      return { settings: { ...safeSettings, hasKey: Boolean(authKey) }, session };
     }
 
     case 'list_tabs': {
