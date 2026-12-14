@@ -64,11 +64,12 @@
 
     const signals = [];
     const moons = [
-      { label: 'Chrome', color: CYAN, r: 1.18, tilt: 0.42, speed: 0.38, a: 0 },
-      { label: 'AI agent', color: VIOLET, r: 1.18, tilt: 0.42, speed: 0.38, a: Math.PI },
-      { label: 'VS Code', color: PINK, r: 1.34, tilt: -0.55, speed: -0.26, a: 1.2 },
-      { label: 'Terminal', color: [61, 255, 162], r: 1.34, tilt: -0.55, speed: -0.26, a: 1.2 + Math.PI }
+      { label: 'Chrome', color: CYAN, r: 1.18, tilt: 0.42, speed: 1.05, a: 0, sparks: [] },
+      { label: 'AI agent', color: VIOLET, r: 1.18, tilt: 0.42, speed: 1.05, a: Math.PI, sparks: [] },
+      { label: 'VS Code', color: PINK, r: 1.34, tilt: -0.55, speed: -0.72, a: 1.2, sparks: [] },
+      { label: 'Terminal', color: [61, 255, 162], r: 1.34, tilt: -0.55, speed: -0.72, a: 1.2 + Math.PI, sparks: [] }
     ];
+    const orbitPoint = (m, a) => ({ x: Math.cos(a) * m.r, y: Math.sin(a) * m.r * Math.sin(m.tilt), z: Math.sin(a) * m.r * Math.cos(m.tilt) });
 
     let rotY = 0;
     let rotX = -0.25;
@@ -288,19 +289,94 @@
           drawRing(m, true);
         }
         m.a += m.speed * 0.01 * (dt / 16);
-        const p = project({ x: Math.cos(m.a) * m.r, y: Math.sin(m.a) * m.r * Math.sin(m.tilt), z: Math.sin(m.a) * m.r * Math.cos(m.tilt) }, cx, cy, R);
+        const dir = Math.sign(m.speed);
+        const p = project(orbitPoint(m, m.a), cx, cy, R);
         const front = p.z > -0.1;
-        ctx.globalAlpha = front ? 1 : 0.35;
-        ctx.fillStyle = rgba(m.color, 1);
+
+        // Comet tail: sample the orbit behind the moon and draw it thinner and fainter towards the end.
+        const TRAIL = 62;
+        const step = 0.022;
+        let prev = p;
+        ctx.lineCap = 'round';
+        for (let k = 1; k <= TRAIL; k++) {
+          const q = project(orbitPoint(m, m.a - dir * k * step), cx, cy, R);
+          const fade = Math.pow(1 - k / TRAIL, 1.7);
+          const depth = (q.z + 1.4) / 2.8;
+          ctx.strokeStyle = rgba(mix(m.color, [255, 255, 255], k < 4 ? 0.5 : 0), fade * (0.25 + depth * 0.75));
+          ctx.lineWidth = Math.max(0.4, fade * 8.5 * q.s);
+          ctx.beginPath();
+          ctx.moveTo(prev.sx, prev.sy);
+          ctx.lineTo(q.sx, q.sy);
+          ctx.stroke();
+          prev = q;
+        }
+        // Soft glow around the first part of the tail.
+        ctx.save();
         ctx.shadowColor = rgba(m.color, 1);
-        ctx.shadowBlur = 20;
+        ctx.shadowBlur = 18;
+        prev = p;
+        for (let k = 1; k <= 10; k++) {
+          const q = project(orbitPoint(m, m.a - dir * k * step), cx, cy, R);
+          ctx.strokeStyle = rgba(m.color, (1 - k / 10) * (front ? 0.5 : 0.15));
+          ctx.lineWidth = (1 - k / 10) * 9 * q.s;
+          ctx.beginPath();
+          ctx.moveTo(prev.sx, prev.sy);
+          ctx.lineTo(q.sx, q.sy);
+          ctx.stroke();
+          prev = q;
+        }
+        ctx.restore();
+
+        // Sparks shed from the head, drifting off and fading.
+        if (!reduced && Math.random() < 0.55) {
+          m.sparks.push({ x: p.sx, y: p.sy, vx: (Math.random() - 0.5) * 0.7, vy: (Math.random() - 0.5) * 0.7, life: 1 });
+        }
+        for (let i = m.sparks.length - 1; i >= 0; i--) {
+          const sp = m.sparks[i];
+          sp.x += sp.vx * (dt / 16);
+          sp.y += sp.vy * (dt / 16);
+          sp.life -= 0.025 * (dt / 16);
+          if (sp.life <= 0) {
+            m.sparks.splice(i, 1);
+            continue;
+          }
+          ctx.fillStyle = rgba(m.color, sp.life * (front ? 0.9 : 0.35));
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, 1.4 * sp.life + 0.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Head: white-hot core inside a coloured glow.
+        ctx.globalAlpha = front ? 1 : 0.4;
+        const halo = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, 16 * p.s);
+        halo.addColorStop(0, rgba(m.color, 0.8));
+        halo.addColorStop(1, rgba(m.color, 0));
+        ctx.fillStyle = halo;
         ctx.beginPath();
-        ctx.arc(p.sx, p.sy, 4.5 * p.s, 0, Math.PI * 2);
+        ctx.arc(p.sx, p.sy, 16 * p.s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.shadowColor = rgba(m.color, 1);
+        ctx.shadowBlur = 24;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, 3.6 * p.s, 0, Math.PI * 2);
         ctx.fill();
         ctx.shadowBlur = 0;
-        ctx.font = `600 ${Math.round(12 * p.s)}px 'Space Grotesk', sans-serif`;
-        ctx.fillStyle = rgba([237, 239, 247], front ? 0.85 : 0.3);
-        ctx.fillText(m.label, p.sx + 10, p.sy + 4);
+
+        // Label in a small glass pill.
+        const fs = Math.round(12 * p.s);
+        ctx.font = `600 ${fs}px 'Space Grotesk', sans-serif`;
+        const tw = ctx.measureText(m.label).width;
+        const lx = p.sx + 14, ly = p.sy - fs * 0.8 - 6;
+        ctx.fillStyle = `rgba(14,16,24,${front ? 0.85 : 0.4})`;
+        ctx.strokeStyle = rgba(m.color, front ? 0.6 : 0.2);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(lx, ly, tw + 16, fs + 10, (fs + 10) / 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = rgba([237, 239, 247], front ? 0.95 : 0.4);
+        ctx.fillText(m.label, lx + 8, ly + fs + 2);
         ctx.globalAlpha = 1;
       }
 
