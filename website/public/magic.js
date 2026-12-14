@@ -67,7 +67,7 @@ if (finePointer && !reduced) {
     my = e.clientY;
     document.body.classList.add('has-cursor');
     dot.style.transform = `translate(${mx}px, ${my}px)`;
-    document.body.classList.toggle('cursor-hover', !!e.target.closest('a, button, .timeline li, .layer-item, .topics span, .mode-btn, .ph-live, .tile'));
+    document.body.classList.toggle('cursor-hover', !!e.target.closest('a, button, .timeline li, .layer-item, .topics span, .mode-btn, .ph-live, .radar-token, .rc-gestures span'));
   });
   document.addEventListener('mouseleave', () => document.body.classList.remove('has-cursor'));
   (function follow() {
@@ -414,63 +414,6 @@ if (day) {
       play(0);
     }
   }, { threshold: 0.3 }).observe(day);
-}
-
-/* ───── Briefing deck ───── */
-const deck = $('.deck');
-if (deck) {
-  const STORIES = {
-    AI: ['🤖', 'must', 'A new open model matches the top AI labs', 'It runs on a single laptop GPU and is free to use.', 'You can now run strong AI privately, on your own PC.'],
-    Tech: ['📱', 'useful', 'Phones get a week-long battery', 'New silicon-carbon batteries are arriving this spring.', 'Your next phone may only need charging twice a week.'],
-    'Movies & TV': ['🎬', 'useful', 'The sci-fi sequel everyone waited for gets a date', 'The first trailer dropped this morning, with 40M views.', 'Tickets open Friday. Early showings sell out fast.'],
-    Sports: ['⚽', 'must', 'Late winner sends the league into chaos', 'A stoppage-time goal changes the title race.', 'Your team is now 2 points from first place.'],
-    Music: ['🎧', 'fyi', 'Surprise album at midnight', '12 tracks, already #1 in 40 countries.', 'Your favourite artist features on track 4.'],
-    Gaming: ['🎮', 'useful', 'The open-world hit is free this weekend', 'Play the full game until Sunday night.', 'Your saves carry over if you buy it later.'],
-    'Science & Space': ['🚀', 'must', 'Rocket lands on its tower again', 'The giant booster was caught on its second try.', 'Cheaper launches mean faster satellite internet.'],
-    Health: ['🩺', 'useful', 'A blood test that spots 12 cancers early', 'Results from 140,000 patients look strong.', 'It may be part of normal check-ups within 3 years.'],
-    Business: ['📈', 'fyi', 'A startup raises $400M for AI agents', 'The team has only 30 people.', 'Agent tools like the ones you use are booming.'],
-    Crypto: ['🪙', 'fyi', 'Bitcoin swings 8% in a day', 'Traders react to new rules in Europe.', 'Good to know if you hold any crypto.'],
-    'World News': ['🌍', 'useful', 'Major climate deal signed', '140 countries agree on a 2035 target.', 'Expect new rules on cars and energy.'],
-    Africa: ['🌍', 'useful', 'New tech hub opens in Addis Ababa', 'It will train 10,000 developers a year.', 'More local jobs in software and AI.']
-  };
-  const chips = $$('.deck-topics span');
-  const selected = new Set(['AI', 'Sports', 'Science & Space']);
-  function render() {
-    chips.forEach((c) => c.classList.toggle('on', selected.has(c.textContent)));
-    const list = [...selected].map((t) => [t, ...STORIES[t]]);
-    deck.innerHTML = '';
-    list.slice(0, 4).forEach(([topic, emoji, imp, title, text, why], i) => {
-      const card = document.createElement('div');
-      card.className = 'deck-card';
-      const hue = (topic.length * 47) % 360;
-      card.innerHTML = `<div class="img" style="background:linear-gradient(135deg,hsl(${hue} 80% 45% / .7),hsl(${(hue + 80) % 360} 80% 40% / .6))"><span>${emoji}</span></div>
-        <span class="bdg ${imp === 'must' ? '' : imp === 'useful' ? 'u' : 'f'}">${imp === 'must' ? '🔥 MUST KNOW' : imp === 'useful' ? 'USEFUL' : 'FYI'}</span> <span class="muted" style="font-size:12px">· ${topic}</span>
-        <h4>${title}</h4><p>${text}</p><div class="why">💡 ${why}</div>`;
-      card.style.transform = `translateY(${i * 26}px) rotate(${(i - 1) * 3}deg) scale(${1 - i * 0.04})`;
-      card.style.zIndex = 10 - i;
-      card.style.opacity = 0;
-      deck.append(card);
-      requestAnimationFrame(() => setTimeout(() => (card.style.opacity = 1), i * 90));
-    });
-    if (!list.length) deck.innerHTML = '<p class="muted" style="text-align:center;padding-top:160px">Pick a topic to build your briefing ✨</p>';
-  }
-  chips.forEach((c) =>
-    c.addEventListener('click', () => {
-      selected.has(c.textContent) ? selected.delete(c.textContent) : selected.add(c.textContent);
-      render();
-    })
-  );
-  // Fan out on hover, and the top card cycles to the back every few seconds.
-  deck.addEventListener('mouseenter', () => $$('.deck-card', deck).forEach((c, i, all) => (c.style.transform = `translateX(${(i - (all.length - 1) / 2) * 120}px) translateY(${Math.abs(i - (all.length - 1) / 2) * 18}px) rotate(${(i - (all.length - 1) / 2) * 7}deg) scale(.86)`)));
-  deck.addEventListener('mouseleave', render);
-  setInterval(() => {
-    if (deck.matches(':hover') || selected.size < 2) return;
-    const first = [...selected][0];
-    selected.delete(first);
-    selected.add(first);
-    render();
-  }, 4200);
-  render();
 }
 
 /* ───── Layer stack ───── */

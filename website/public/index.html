@@ -13,6 +13,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/magic.css">
+  <link rel="stylesheet" href="/sections.css">
 </head>
 <body>
   <div class="bg-glow"><div class="aurora"></div><div class="aurora b"></div></div>
@@ -223,25 +224,44 @@
     </section>
 
     <section class="section" id="briefings">
-      <div class="wrap split">
-        <div class="text reveal">
+      <div class="wrap">
+        <div class="section-head reveal">
           <span class="eyebrow">Briefings</span>
-          <h2>Never miss what <span class="grad-text">actually matters.</span></h2>
-          <p>Choose what you're into: AI, movies, football, gaming, science… Pocket PC reads your favourite sites at 08:00 and 20:00, and your AI writes you a briefing.</p>
-          <p class="muted" style="margin-top:18px;font-size:14px">👇 Tap topics to build a briefing on the right</p>
-          <div class="topics deck-topics chips-click" style="margin-top:12px">
-            <span>AI</span><span>Tech</span><span>Movies &amp; TV</span><span>Sports</span><span>Music</span><span>Gaming</span>
-            <span>Science &amp; Space</span><span>Health</span><span>Business</span><span>Crypto</span><span>World News</span><span>Africa</span>
-          </div>
-          <ul class="checks">
-            <li><span>Only new things since your last briefing. No repeats.</span></li>
-            <li><span>Ranked: 🔥 must know, 📌 useful, 💤 FYI.</span></li>
-            <li><span>A "why it matters to you" line on every story.</span></li>
-            <li><span>Save or swipe away: it learns what you like.</span></li>
-            <li><span>"Ask the AI about this" turns any story into a conversation.</span></li>
-          </ul>
+          <h2>Your own <span class="grad-text">news radar.</span></h2>
+          <p>Tune it to what you love. Twice a day, Pocket PC scans your favourite sites, and your AI turns what's new into a briefing worth reading.</p>
         </div>
-        <div class="deck reveal"></div>
+        <div class="radar-grid">
+          <div class="radar-wrap reveal">
+            <div class="radar">
+              <div class="radar-rings"></div>
+              <div class="radar-sweep"></div>
+              <div class="radar-core"><b>08:00</b><span>next scan</span></div>
+            </div>
+            <p class="radar-hint">Tap topics around the radar to tune it</p>
+          </div>
+          <div class="feed reveal">
+            <div class="feed-head"><span class="live"></span><b>Writing your briefing</b><span class="feed-count">0 stories</span></div>
+            <div class="feed-list"></div>
+          </div>
+        </div>
+        <div class="perks">
+          <div class="perk reveal">
+            <div class="perk-art rank"><i style="--w:92%;--c:var(--pink)"></i><i style="--w:64%;--c:var(--cyan)"></i><i style="--w:30%;--c:var(--muted)"></i></div>
+            <h3>Ranked for you</h3><p>Must know, useful, or just FYI. The big stuff is always on top.</p>
+          </div>
+          <div class="perk reveal">
+            <div class="perk-art dedupe"><i></i><i></i><i></i></div>
+            <h3>Never twice</h3><p>Only what's new since your last briefing. Same story on 3 sites? You get it once.</p>
+          </div>
+          <div class="perk reveal">
+            <div class="perk-art swipe"><i></i><span>Not for me</span></div>
+            <h3>Learns your taste</h3><p>Save what you like, swipe away what you don't. Tomorrow's briefing gets sharper.</p>
+          </div>
+          <div class="perk reveal">
+            <div class="perk-art ask"><i>Tell me more</i><i class="dots"><b></b><b></b><b></b></i></div>
+            <h3>Ask about anything</h3><p>One tap turns any story into a conversation with your AI.</p>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -258,18 +278,40 @@
             <li><span>Pause or emergency-stop from the PC at any time.</span></li>
           </ul>
         </div>
-        <div class="reveal">
-          <div class="browser-demo">
-            <div class="bar"><i></i><i></i><i></i></div>
-            <div class="page">
-              <div class="search">Cheap flights to Lisbon</div>
-              <div class="res t"></div><div class="res"></div><div class="res" style="width:80%"></div>
-              <div class="res t" style="margin-top:22px;width:45%"></div><div class="res"></div><div class="res" style="width:70%"></div>
+        <div class="rc reveal">
+          <div class="rc-laptop">
+            <div class="rc-screen">
+              <div class="rc-app">
+                <aside><b>♫ lofi.fm</b><i></i><i></i><i></i></aside>
+                <main>
+                  <div class="rc-search"><span class="rc-typed"></span><span class="rc-caret"></span></div>
+                  <div class="rc-hero">
+                    <div class="rc-art"></div>
+                    <div><small>NOW PLAYING</small><b>Midnight Study</b><span>lofi beats to code to</span>
+                      <div class="rc-controls"><span class="rc-play">▶</span><div class="rc-eq"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+                    </div>
+                  </div>
+                  <div class="rc-tracks"><div class="rc-list">
+                    <div class="rc-tr"><em>01</em>Rainy Window<s>2:41</s></div>
+                    <div class="rc-tr"><em>02</em>Neon Cafe<s>3:12</s></div>
+                    <div class="rc-tr"><em>03</em>Late Train Home<s>2:58</s></div>
+                    <div class="rc-tr"><em>04</em>Paper Planes<s>3:30</s></div>
+                    <div class="rc-tr"><em>05</em>Soft Static<s>2:22</s></div>
+                    <div class="rc-tr"><em>06</em>Moon Garden<s>3:05</s></div>
+                    <div class="rc-tr"><em>07</em>Slow Morning<s>2:49</s></div>
+                  </div></div>
+                </main>
+              </div>
+              <div class="rc-menu"><span>▶ Play next</span><span>＋ Add to queue</span><span>⧉ Copy link</span></div>
+              <img class="rc-cursor" src="/img/logo.svg" alt="">
             </div>
-            <div class="demo-ripple"></div>
-            <img class="demo-cursor" src="/img/logo.svg" alt="">
+            <div class="rc-base"></div>
           </div>
-          <p class="muted" style="text-align:center;margin-top:14px;font-size:14px">Your tap on the phone → a real click on your PC.</p>
+          <div class="rc-phone"><div class="rc-phone-screen"><div class="rc-mirror"></div><div class="rc-finger"></div></div></div>
+          <svg class="rc-beam" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M 84 74 C 70 50, 60 40, 45 42"/></svg>
+          <div class="rc-gestures">
+            <span data-g="tap">👆 Tap</span><span data-g="swipe">↕ Swipe</span><span data-g="hold">✋ Hold</span><span data-g="type">⌨ Type</span>
+          </div>
         </div>
       </div>
     </section>
@@ -367,15 +409,39 @@
     </section>
 
     <section class="section" id="faq">
-      <div class="wrap">
-        <div class="section-head center reveal" style="text-align:center"><span class="eyebrow">FAQ</span><h2>Questions</h2></div>
-        <div class="faq">
-          <details class="reveal"><summary>Is it free?</summary><p>Yes. Pocket PC runs on your own computer. You only need an AI agent you already use (like Claude Code); briefings and tasks use that agent.</p></details>
-          <details class="reveal"><summary>Does it work when I'm not on the same Wi-Fi?</summary><p>Yes. The installer sets up an encrypted Cloudflare tunnel, so your phone can reach your PC from anywhere with internet. Your PC just needs to be on.</p></details>
-          <details class="reveal"><summary>Which AI agents work?</summary><p>Claude Code, OpenCode, Codex, Gemini CLI, Antigravity, or any command-line agent. Pocket PC also works as an MCP server, so agents get browser and phone tools directly.</p></details>
-          <details class="reveal"><summary>Can I see and control my whole screen?</summary><p>Today you can see and control your Chrome browser and open apps. Full-screen remote control and a real terminal in the app are coming next.</p></details>
-          <details class="reveal"><summary>Is my data safe?</summary><p>Everything stays on your PC. There's no Pocket PC account or cloud database. Every request needs your secret key, and web pages are blocked from reaching the server.</p></details>
-          <details class="reveal"><summary>iPhone? Windows? Mac?</summary><p>Android and Linux today. iPhone, Windows and macOS are on the roadmap.</p></details>
+      <div class="wrap faq2">
+        <div class="faq-side reveal">
+          <div class="q-orb"><span>?</span></div>
+          <span class="eyebrow">FAQ</span>
+          <h2>Questions, <span class="grad-text">answered.</span></h2>
+          <p class="muted">Everything people ask before putting their PC in their pocket.</p>
+          <a class="faq-help" href="/setup#help"><b>Still stuck?</b><span>Read the setup guide →</span></a>
+        </div>
+        <div class="qa-list reveal">
+          <div class="qa open">
+            <button class="qa-q" aria-expanded="true"><span class="qa-n">01</span><span class="qa-t">Is it free?</span><span class="qa-x" aria-hidden="true"></span></button>
+            <div class="qa-a"><div><p>Yes. Pocket PC runs on your own computer. Briefings and tasks use the AI agent you already have (like Claude Code), so there's no Pocket PC subscription.</p></div></div>
+          </div>
+          <div class="qa">
+            <button class="qa-q" aria-expanded="false"><span class="qa-n">02</span><span class="qa-t">Does it work when I'm not on the same Wi-Fi?</span><span class="qa-x" aria-hidden="true"></span></button>
+            <div class="qa-a"><div><p>Yes. The installer sets up an encrypted tunnel, so your phone reaches your PC from anywhere with internet: the office, the bus, another country. Your PC just needs to be on.</p></div></div>
+          </div>
+          <div class="qa">
+            <button class="qa-q" aria-expanded="false"><span class="qa-n">03</span><span class="qa-t">Which AI agents work?</span><span class="qa-x" aria-hidden="true"></span></button>
+            <div class="qa-a"><div><p>Claude Code, OpenCode, Codex, Gemini CLI, Antigravity, or any command-line agent. Pocket PC is also an MCP server, so agents in your editor get its browser and phone tools too.</p></div></div>
+          </div>
+          <div class="qa">
+            <button class="qa-q" aria-expanded="false"><span class="qa-n">04</span><span class="qa-t">Can I see and control my whole screen?</span><span class="qa-x" aria-hidden="true"></span></button>
+            <div class="qa-a"><div><p>Today you control your Chrome browser live (tap, hold, swipe, type) and open any app. Full-screen remote control and a real terminal in the app are next on the roadmap.</p></div></div>
+          </div>
+          <div class="qa">
+            <button class="qa-q" aria-expanded="false"><span class="qa-n">05</span><span class="qa-t">Is my data safe?</span><span class="qa-x" aria-hidden="true"></span></button>
+            <div class="qa-a"><div><p>Everything stays on your PC: no account, no cloud database. Every request needs your secret key, web pages are blocked from reaching it, and you can pause or emergency-stop at any time.</p></div></div>
+          </div>
+          <div class="qa">
+            <button class="qa-q" aria-expanded="false"><span class="qa-n">06</span><span class="qa-t">iPhone? Windows? Mac?</span><span class="qa-x" aria-hidden="true"></span></button>
+            <div class="qa-a"><div><p>Android and Linux today. iPhone, Windows and macOS are on the roadmap.</p></div></div>
+          </div>
         </div>
       </div>
     </section>
@@ -402,5 +468,6 @@
   <script src="/app.js" defer></script>
   <script src="/magic.js" defer></script>
   <script src="/neural.js" defer></script>
+  <script src="/sections.js" defer></script>
 </body>
 </html>
