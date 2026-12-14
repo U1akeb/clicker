@@ -23,11 +23,23 @@ import java.util.zip.GZIPInputStream
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.clicker.clicker/native"
+    private var channel: MethodChannel? = null
+    private var pendingLink: String? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val link = intent.dataString ?: return
+        // App already running: hand the pairing link straight to Flutter.
+        channel?.invokeMethod("onLink", link) ?: run { pendingLink = link }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        pendingLink = intent?.dataString
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        val methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        channel = methodChannel
+        methodChannel
             .setMethodCallHandler { call, result ->
                 val prefs = getSharedPreferences("clicker_prefs", Context.MODE_PRIVATE)
                 when (call.method) {
@@ -62,6 +74,10 @@ class MainActivity : FlutterActivity() {
                                 "versionCode" to code
                             )
                         )
+                    }
+                    "getInitialLink" -> {
+                        result.success(pendingLink)
+                        pendingLink = null
                     }
                     "getCacheDir" -> {
                         result.success(cacheDir.absolutePath)

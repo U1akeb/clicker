@@ -11,6 +11,7 @@ import 'screens/control_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/settings_screen.dart';
 import 'theme.dart';
+import 'widgets/neon.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -79,8 +80,23 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> {
       final cfg = await NativeBridge.loadConfig();
       _api.baseUrl = cfg.baseUrl;
       _api.bearerToken = cfg.bearerToken;
+      NativeBridge.listenForLinks(_applyPairingLink);
+      final link = await NativeBridge.getInitialLink();
+      if (link != null) await _applyPairingLink(link, notify: false);
     }
     if (mounted) setState(() => _ready = true);
+  }
+
+  Future<void> _applyPairingLink(String link, {bool notify = true}) async {
+    final pairing = parsePairingLink(link);
+    if (pairing == null) return;
+    _api.baseUrl = pairing.url;
+    _api.bearerToken = pairing.key;
+    await NativeBridge.saveConfig(pairing.url, pairing.key);
+    HapticFeedback.heavyImpact();
+    if (!mounted) return;
+    _configChanged();
+    if (notify || _ready) toast(context, 'Connected to your PC ✨');
   }
 
   void _goTo(int tab) {

@@ -30,18 +30,24 @@ class _BriefingsScreenState extends State<BriefingsScreen> {
   String? _error;
   String _filter = 'all';
   Timer? _poller;
+  Timer? _retry;
 
   @override
   void initState() {
     super.initState();
     widget.openBriefingId?.addListener(_onOpenRequest);
     _load();
+    // Recover on its own after a network hiccup.
+    _retry = Timer.periodic(const Duration(seconds: 12), (_) {
+      if (_error != null && !_running) _load();
+    });
   }
 
   @override
   void dispose() {
     widget.openBriefingId?.removeListener(_onOpenRequest);
     _poller?.cancel();
+    _retry?.cancel();
     super.dispose();
   }
 

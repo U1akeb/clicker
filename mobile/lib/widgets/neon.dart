@@ -510,7 +510,23 @@ String dayLabel(DateTime t) {
   return '${names[t.weekday - 1]}, ${months[t.month - 1]} ${t.day}';
 }
 
-String errorText(Object e) => e.toString().replaceFirst('Exception: ', '');
+String errorText(Object e) {
+  final raw = e.toString().replaceFirst('Exception: ', '');
+  if (raw.contains('host lookup') || raw.contains('No address associated')) {
+    return 'Can\'t find your PC at this address. It may have changed. Run  clicker pair  on your PC and scan the new code.';
+  }
+  final lower = raw.toLowerCase();
+  if (lower.contains('connection refused') || lower.contains('timed out') || lower.contains('timeoutexception')) {
+    return 'Your PC isn\'t answering. Check that it\'s on and the Clicker server is running.';
+  }
+  if (raw.contains('Unauthorized')) {
+    return 'Your PC rejected the key. Scan the QR code from  clicker pair  again.';
+  }
+  if (raw.contains('Chrome extension is not connected')) {
+    return 'Chrome isn\'t connected. Open Chrome on your PC and check the Clicker side panel.';
+  }
+  return raw;
+}
 
 void toast(BuildContext context, String message) {
   ScaffoldMessenger.of(context)

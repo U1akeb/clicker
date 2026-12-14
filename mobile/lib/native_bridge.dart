@@ -36,6 +36,22 @@ class NativeBridge {
     }
   }
 
+  /// The clicker://pair link the app was opened with (e.g. from the camera app), if any.
+  static Future<String?> getInitialLink() async {
+    try {
+      return await _channel.invokeMethod<String>('getInitialLink');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Calls [onLink] when a clicker:// link arrives while the app is running.
+  static void listenForLinks(void Function(String link) onLink) {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onLink' && call.arguments is String) onLink(call.arguments as String);
+    });
+  }
+
   static Future<String> getCacheDir() async {
     final path = await _channel.invokeMethod<String>('getCacheDir');
     return path ?? '/data/local/tmp';

@@ -334,7 +334,7 @@ class ClickerApi {
     bool withAuth = true,
   }) async {
     final uri = Uri.parse('$_normalizedBase$path');
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
     try {
       final req = await client.openUrl(method, uri);
       req.headers.set('Content-Type', 'application/json; charset=utf-8');

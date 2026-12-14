@@ -205,7 +205,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (mounted) setState(() => _updateStatus = 'No app update on your PC yet.');
         return;
       }
-      if (remote.versionCode <= localVer.versionCode) {
+      // Split-per-ABI builds add 1000 × ABI to the version code (e.g. 2004 = arm64 build 4).
+      if (remote.versionCode <= localVer.versionCode % 1000) {
         if (mounted) setState(() => _updateStatus = 'You have the latest version (v${localVer.versionName}).');
         return;
       }

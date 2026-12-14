@@ -257,55 +257,58 @@ class _HomeScreenState extends State<HomeScreen> {
     return GlassCard(
       padding: EdgeInsets.zero,
       onTap: () => widget.onGoTo(1),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(21),
-        child: Stack(
-          children: [
-            NetImage(b.image, height: 210, seed: b.id),
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Neon.bg.withValues(alpha: 0.15), Neon.bg.withValues(alpha: 0.97)],
-                    stops: const [0.0, 0.85],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(21)),
+            child: Stack(
+              children: [
+                NetImage(b.image, height: 150, seed: b.id),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Neon.surface],
+                        stops: const [0.55, 1],
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
-            Positioned(
-              left: 18,
-              right: 18,
-              bottom: 16,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${dayLabel(b.createdAt).toUpperCase()} · ${hhmm(b.createdAt)}',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Neon.amber),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(b.headline, maxLines: 3, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleLarge?.copyWith(height: 1.25)),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      if (b.mustKnow > 0) ...[const ImportanceBadge('must'), const SizedBox(width: 8)],
-                      Text('${b.storyCount} stories', style: Theme.of(context).textTheme.bodySmall),
-                      const Spacer(),
-                      const Text('Read', style: TextStyle(fontFamily: Neon.display, fontWeight: FontWeight.w700, color: Neon.cyan)),
-                      const Icon(Icons.arrow_forward_rounded, size: 18, color: Neon.cyan),
-                    ],
-                  ),
-                  if (o.nextBriefingAt != null) ...[
-                    const SizedBox(height: 6),
-                    Text('Next briefing at ${hhmm(o.nextBriefingAt!)}', style: Theme.of(context).textTheme.bodySmall),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${dayLabel(b.createdAt).toUpperCase()} · ${hhmm(b.createdAt)}',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Neon.amber),
+                ),
+                const SizedBox(height: 6),
+                Text(b.headline, maxLines: 3, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleLarge?.copyWith(height: 1.25)),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    if (b.mustKnow > 0) ...[const ImportanceBadge('must'), const SizedBox(width: 8)],
+                    Text('${b.storyCount} stories', style: Theme.of(context).textTheme.bodySmall),
+                    const Spacer(),
+                    const Text('Read', style: TextStyle(fontFamily: Neon.display, fontWeight: FontWeight.w700, color: Neon.cyan)),
+                    const Icon(Icons.arrow_forward_rounded, size: 18, color: Neon.cyan),
                   ],
+                ),
+                if (o.nextBriefingAt != null) ...[
+                  const SizedBox(height: 8),
+                  Text('Next briefing at ${hhmm(o.nextBriefingAt!)}', style: Theme.of(context).textTheme.bodySmall),
                 ],
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
