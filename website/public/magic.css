@@ -32,10 +32,14 @@ body.cursor-hover .cursor-ring { width: 58px; height: 58px; margin: -29px 0 0 -2
 .aurora.b { opacity: 0.18; animation-duration: 90s; animation-direction: reverse; mask-image: radial-gradient(circle, #000 20%, transparent 60%); }
 @keyframes revolve { to { transform: rotate(360deg); } }
 
-/* Decrypting statement */
-.statement .ch { color: rgba(139, 92, 255, 0.45); font-family: ui-monospace, monospace; font-weight: 400; transition: color 0.25s; }
-.statement .ch.ok { color: var(--text); font-family: var(--display); font-weight: 600; }
+/* Statement materialising from Matrix rain */
+.matrix { position: relative; }
+.matrix-rain { position: absolute; left: -24px; top: -24px; width: calc(100% + 48px); height: calc(100% + 48px); z-index: 0; pointer-events: none; }
+.statement { position: relative; z-index: 1; }
+.statement .ch { color: transparent; transition: color 0.2s; }
+.statement .ch.ok { color: var(--text); animation: lockIn 0.55s ease-out; }
 .statement .w.hl .ch.ok { color: var(--cyan); text-shadow: 0 0 24px rgba(34, 225, 255, 0.6); }
+@keyframes lockIn { 0% { color: #bfffff; text-shadow: 0 0 18px var(--cyan), 0 0 40px var(--cyan); filter: blur(2px); } 60% { filter: none; } 100% { text-shadow: none; } }
 
 /* ───────── Spotlight cards ───────── */
 .card { --mx: 50%; --my: 50%; }

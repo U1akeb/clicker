@@ -21,6 +21,8 @@ void main() {
     final ok = parsePairingLink('clicker://pair?u=https%3A%2F%2Fpc.example.com&k=abc123');
     expect(ok?.url, 'https://pc.example.com');
     expect(ok?.key, 'abc123');
+    expect(ok?.beacon, '');
+    expect(parsePairingLink('clicker://pair?u=https%3A%2F%2Fpc.example.com&k=abc&b=pocketpc-1')?.beacon, 'pocketpc-1');
     expect(parsePairingLink('https://example.com'), isNull);
     expect(parsePairingLink('clicker://pair?u=ftp%3A%2F%2Fx&k=1'), isNull);
     expect(parsePairingLink('clicker://pair?u=https%3A%2F%2Fx'), isNull);

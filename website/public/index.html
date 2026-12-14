@@ -80,7 +80,8 @@
 
     <section class="section" style="padding-bottom:40px">
       <div class="wrap">
-        <p class="statement" data-highlight="pocket,control">Your PC already has your apps, your logins, your files and your AI. Pocket PC puts all of it in your pocket, and keeps you in control.</p>
+        <div class="matrix"><canvas class="matrix-rain" aria-hidden="true"></canvas>
+        <p class="statement" data-highlight="pocket,control">Your PC already has your apps, your logins, your files and your AI. Pocket PC puts all of it in your pocket, and keeps you in control.</p></div>
       </div>
     </section>
 
@@ -192,15 +193,38 @@
           <p>Pocket PC connects your phone to your PC through an encrypted line. Then you can ask, see, tap and get things done, wherever you are.</p>
         </div>
         <div class="bento">
-          <div class="card wide reveal">
-            <h3>AI briefings, twice a day</h3>
-            <p>Pick your interests and sites. Your AI reads everything new, keeps only what matters, and tells you why it matters to you.</p>
-            <div class="rec"><div class="rec-phone"><div class="rec-screen"><div class="rec-strip" style="--img:url(/img/rec-briefings.webp)"></div></div></div><span class="rec-badge"><i></i>REC <b class="rec-time">00:00</b></span></div>
+          <div class="card wide reveal feat">
+            <h3>AI Briefing</h3>
+            <p>Your AI reads everything new on the sites you love and tells you what matters, and why.</p>
+            <div class="zoom-stage">
+              <div class="zoom-phone"><div class="zoom-screen" style="--img:url(/img/zoom-story.webp)"></div><div class="zoom-focus"></div></div>
+              <svg class="zoom-link" aria-hidden="true"><path/></svg>
+              <div class="zoom-lens" aria-hidden="true"></div>
+              <div class="zoom-note"><span class="zoom-ai"><i></i>AI</span><p class="zoom-text"></p></div>
+            </div>
           </div>
-          <div class="card wide reveal">
-            <h3>Give your AI agent a task</h3>
-            <p>"Find the cheapest flight to Lisbon." Your agent works on your real PC with your logins, then replies on your phone.</p>
-            <div class="rec"><div class="rec-phone"><div class="rec-screen"><div class="rec-strip" style="--img:url(/img/rec-agent.webp)"></div></div></div><span class="rec-badge"><i></i>REC <b class="rec-time">00:00</b></span></div>
+          <div class="card wide reveal feat">
+            <h3>Give your agent a task</h3>
+            <p>Ask from your phone. Your agent does it on your real PC, with your logins, and reports back.</p>
+            <div class="task-stage">
+              <div class="task-phone">
+                <div class="task-chat">
+                  <div class="tc-msg me"></div>
+                  <div class="tc-msg ai"><b>✈ €89</b> TAP · 14 Mar · 07:40<br><span>Cheapest of 23 flights. It's open on your PC, ready to book.</span></div>
+                </div>
+                <div class="tc-input"><span class="tc-typed"></span><i class="tc-caret"></i><b class="tc-send">➤</b></div>
+              </div>
+              <div class="task-mind">
+                <div class="tm-head"><i class="tm-orb"></i><span>Agent working on your PC</span></div>
+                <ol class="tm-steps">
+                  <li><i></i>Opening Chrome</li>
+                  <li><i></i>Searching 3 airline sites</li>
+                  <li><i></i>Comparing 23 flights</li>
+                  <li><i></i>Found the best one: €89</li>
+                </ol>
+                <div class="tm-browser"><div class="tm-bar"><i></i><i></i><i></i><span>skyfinder.com</span></div><div class="tm-rows"><b></b><b></b><b></b><b></b></div></div>
+              </div>
+            </div>
           </div>
           <div class="card reveal">
             <div class="mini touch" aria-hidden="true"><div class="mt-screen"><i></i><i></i><i></i><b class="mt-btn"></b></div><span class="mt-finger"></span><span class="mt-ripple"></span></div>
@@ -468,5 +492,6 @@
   <script src="/magic.js" defer></script>
   <script src="/neural.js" defer></script>
   <script src="/sections.js" defer></script>
+  <script src="/matrix.js" defer></script>
 </body>
 </html>

@@ -167,6 +167,12 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> with WidgetsBinding
       final cfg = await NativeBridge.loadConfig();
       _api.baseUrl = cfg.baseUrl;
       _api.bearerToken = cfg.bearerToken;
+      _api.beaconTopic = await NativeBridge.getPref('beacon') ?? '';
+      _api.onBeaconLearned = (topic) => NativeBridge.setPref('beacon', topic);
+      _api.onAddressChanged = (url) {
+        NativeBridge.saveConfig(url, _api.bearerToken);
+        if (mounted) toast(context, 'Found your PC at its new address ✨');
+      };
       NativeBridge.listenForLinks(_applyPairingLink);
       final link = await NativeBridge.getInitialLink();
       if (link != null) await _applyPairingLink(link, notify: false);
@@ -181,6 +187,10 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> with WidgetsBinding
     _api.baseUrl = pairing.url;
     _api.bearerToken = pairing.key;
     await NativeBridge.saveConfig(pairing.url, pairing.key);
+    if (pairing.beacon.isNotEmpty) {
+      _api.beaconTopic = pairing.beacon;
+      await NativeBridge.setPref('beacon', pairing.beacon);
+    }
     HapticFeedback.heavyImpact();
     if (!mounted) return;
     _configChanged();

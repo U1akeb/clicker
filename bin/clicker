@@ -528,12 +528,13 @@ async function main() {
     }
     case 'pair': {
       const config = await loadConfig();
-      const url = (values.url || detectPublicUrl(config)).replace(/\/+$/, '');
+      const { quickTunnelUrl, ensureBeaconTopic } = await import('../server/beacon.js');
+      const url = (values.url || config.server.publicUrl || (await quickTunnelUrl()) || detectPublicUrl(config)).replace(/\/+$/, '');
       if (!url) {
         throw new Error('No public address found. Start a tunnel (cloudflared tunnel --url http://127.0.0.1:3847) or pass --url https://...');
       }
       const key = await ensureAuthToken();
-      const link = `clicker://pair?u=${encodeURIComponent(url)}&k=${key}`;
+      const link = `clicker://pair?u=${encodeURIComponent(url)}&k=${key}&b=${await ensureBeaconTopic()}`;
       const { encodeQr, renderQrTerminal } = await import('../lib/qr.js');
       console.log(renderQrTerminal(encodeQr(link)));
       console.log(`\nScan this with the Pocket PC app (Settings → Scan QR to connect).\nAddress: ${url}`);

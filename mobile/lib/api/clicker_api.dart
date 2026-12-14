@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -341,9 +342,75 @@ class ClickerApi {
   String baseUrl;
   String bearerToken;
 
+  /// Private ntfy topic where the PC publishes its current address (it changes when the tunnel restarts).
+  String beaconTopic = '';
+
+  /// Called when the app finds the PC at a new address, or learns its beacon topic, so they can be saved.
+  void Function(String url)? onAddressChanged;
+  void Function(String topic)? onBeaconLearned;
+
+  bool _recovering = false;
+
+  static bool _isNetworkError(Object e) =>
+      e is SocketException || e is TimeoutException || e is HandshakeException || e is HttpException ||
+      e.toString().contains('host lookup') || e.toString().contains('Connection');
+
+  /// Asks the beacon for the PC's latest address. Returns it when it differs from the current one.
+  Future<String?> findNewAddress() async {
+    if (beaconTopic.isEmpty) return null;
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final req = await client.getUrl(Uri.parse('https://ntfy.sh/${Uri.encodeComponent(beaconTopic)}/json?poll=1&since=all'));
+      final res = await req.close().timeout(const Duration(seconds: 15));
+      final body = await utf8.decoder.bind(res).join();
+      String? url;
+      for (final line in const LineSplitter().convert(body)) {
+        if (line.trim().isEmpty) continue;
+        final event = jsonDecode(line) as Map<String, dynamic>;
+        if (event['event'] != 'message') continue;
+        try {
+          final msg = jsonDecode((event['message'] ?? '').toString()) as Map<String, dynamic>;
+          final u = (msg['url'] ?? '').toString();
+          if (u.startsWith('https://')) url = u;
+        } catch (_) {}
+      }
+      if (url == null) return null;
+      final clean = url.replaceAll(RegExp(r'/+$'), '');
+      return clean == _normalizedBase ? null : clean;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   String get _normalizedBase => baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
 
   Future<Map<String, dynamic>> _request(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    bool withAuth = true,
+  }) async {
+    try {
+      return await _send(method, path, body: body, withAuth: withAuth);
+    } catch (e) {
+      // The PC's address may have changed (new tunnel after a restart). Look it up and try once more.
+      if (!_isNetworkError(e) || _recovering) rethrow;
+      _recovering = true;
+      try {
+        final fresh = await findNewAddress();
+        if (fresh == null) rethrow;
+        baseUrl = fresh;
+        onAddressChanged?.call(fresh);
+        return await _send(method, path, body: body, withAuth: withAuth);
+      } finally {
+        _recovering = false;
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>> _send(
     String method,
     String path, {
     Map<String, dynamic>? body,
@@ -550,7 +617,13 @@ class ClickerApi {
   bool get isConfigured => baseUrl.trim().isNotEmpty && bearerToken.trim().isNotEmpty;
 
   Future<Overview> fetchOverview() async {
-    return Overview.fromJson(await _request('GET', '/api/overview'));
+    final res = await _request('GET', '/api/overview');
+    final beacon = (res['beacon'] ?? '').toString();
+    if (beacon.isNotEmpty && beacon != beaconTopic) {
+      beaconTopic = beacon;
+      onBeaconLearned?.call(beacon);
+    }
+    return Overview.fromJson(res);
   }
 
   Future<BriefingsInfo> fetchBriefings({int limit = 30}) async {

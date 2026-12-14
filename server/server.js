@@ -17,6 +17,7 @@ import {
 } from './chat-store.js';
 import { ensureAuthToken, loadConfig, saveConfig, verifyBearerToken, verifyToken } from './config.js';
 import { CATALOG } from './briefings/catalog.js';
+import { ensureBeaconTopic, startBeacon } from './beacon.js';
 import { describeAgent, enqueueAgentTurn, runAgentTurn } from './agents.js';
 import { ALLOWED_APPS, launchAllowedApp } from './launcher.js';
 import {
@@ -609,6 +610,7 @@ const server = http.createServer(async (req, res) => {
       chrome: { connected: isExtensionConnected() },
       agent: { type: cfg.agent.type, label: describeAgent(cfg.agent) },
       user: { name: settings.name || '' },
+      beacon: await ensureBeaconTopic(),
       briefings: {
         latest: latest || null,
         nextRunAt: settings.enabled ? nextRunTime(settings.times) : null,
@@ -840,6 +842,7 @@ server.on('upgrade', (req, socket) => {
 authToken = await ensureAuthToken();
 if (process.env.CLICKER_DISABLE_SCHEDULER !== '1') {
   startBriefingScheduler({ getConfig: loadConfig, runScheduled: (slot) => startBriefing(`scheduled ${slot}`) });
+  startBeacon();
 }
 server.listen(PORT, HOST, () => {
   console.log(`[clicker-server] Listening on http://${HOST}:${PORT} (agent: ${describeAgent(config.agent)})`);

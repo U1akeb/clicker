@@ -4,10 +4,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
-/* ───── Scroll progress + decrypting statement ───── */
+/* ───── Scroll progress + statement that materialises out of the Matrix rain (see matrix.js) ───── */
 const progress = $('.progress');
 const statement = $('.statement');
-const GLYPHS = '01<>/{}[]#%&*+=?▚▞░▒';
 let decryptState = null;
 if (statement) {
   const text = statement.textContent.trim().replace(/\s+/g, ' ');
@@ -20,8 +19,7 @@ if (statement) {
     for (const ch of word) {
       const c = document.createElement('span');
       c.className = 'ch';
-      c.dataset.ch = ch;
-      c.textContent = GLYPHS[(Math.random() * GLYPHS.length) | 0];
+      c.textContent = ch;
       w.append(c);
       spans.push(c);
     }
@@ -29,26 +27,18 @@ if (statement) {
     if (wi < all.length - 1) statement.append(' ');
   });
   decryptState = { spans, solved: 0 };
-  // Unsolved letters keep flickering like live ciphertext.
-  setInterval(() => {
-    for (let i = decryptState.solved; i < spans.length; i++) {
-      if (Math.random() < 0.3) spans[i].textContent = GLYPHS[(Math.random() * GLYPHS.length) | 0];
-    }
-  }, 90);
+  window.__statement = decryptState;
 }
 function onScroll() {
   const max = document.documentElement.scrollHeight - innerHeight;
   if (progress) progress.style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`;
   if (decryptState) {
     const r = statement.getBoundingClientRect();
-    const p = Math.min(1, Math.max(0, (innerHeight * 0.9 - r.top) / (r.height + innerHeight * 0.4)));
+    const p = Math.min(1, Math.max(0, (innerHeight * 0.88 - r.top) / (r.height + innerHeight * 0.35)));
     const target = Math.round(p * decryptState.spans.length);
-    decryptState.spans.forEach((c, i) => {
-      const solved = i < target;
-      c.classList.toggle('ok', solved);
-      if (solved) c.textContent = c.dataset.ch;
-    });
+    decryptState.spans.forEach((c, i) => c.classList.toggle('ok', i < target));
     decryptState.solved = target;
+    decryptState.progress = p;
   }
 }
 addEventListener('scroll', onScroll, { passive: true });

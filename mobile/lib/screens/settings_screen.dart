@@ -9,24 +9,28 @@ import '../update_service.dart';
 import '../widgets/neon.dart';
 
 /// Parses `clicker://pair?u=URL&k=KEY` from the QR code shown by `pocketpc pair`.
-({String url, String key})? parsePairingLink(String raw) {
+({String url, String key, String beacon})? parsePairingLink(String raw) {
   final uri = Uri.tryParse(raw.trim());
   if (uri == null || uri.scheme != 'clicker' || uri.host != 'pair') return null;
   final url = uri.queryParameters['u'] ?? '';
   final key = uri.queryParameters['k'] ?? '';
   if (!url.startsWith('http') || key.isEmpty) return null;
-  return (url: url, key: key);
+  return (url: url, key: key, beacon: uri.queryParameters['b'] ?? '');
 }
 
 /// Opens the camera, scans the pairing QR, saves + tests the connection. Returns true when paired.
 Future<bool> pairWithQr(BuildContext context, ClickerApi api) async {
-  final result = await Navigator.of(context).push<({String url, String key})>(
+  final result = await Navigator.of(context).push<({String url, String key, String beacon})>(
     MaterialPageRoute(builder: (_) => const PairScannerPage()),
   );
   if (result == null) return false;
   api.baseUrl = result.url;
   api.bearerToken = result.key;
   await NativeBridge.saveConfig(result.url, result.key);
+  if (result.beacon.isNotEmpty) {
+    api.beaconTopic = result.beacon;
+    await NativeBridge.setPref('beacon', result.beacon);
+  }
   try {
     await api.fetchOverview();
     if (context.mounted) toast(context, 'Connected to your PC ✨');

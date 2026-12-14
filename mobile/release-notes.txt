@@ -1,4 +1,3 @@
+Finds your PC by itself when its address changes, on any Wi-Fi or mobile data
+Updates download in the background and ask before installing
 Clicker is now Pocket PC
-Updates now download in the background, even if you leave the page
-The app asks before updating, and reminds you with a notification when it's ready
-Pick your interests: AI, tech, movies, sports, music, gaming and more
