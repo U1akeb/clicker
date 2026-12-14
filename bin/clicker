@@ -58,6 +58,11 @@ Commands:
   agent                          Show the current agent and which agents are installed
   agent set <type> [--cwd DIR]   Use an agent: ${Object.keys(AGENT_PRESETS).join(', ')}, antigravity, none
   agent set command -- <argv…>   Use any command; {prompt} is replaced by the task text
+  apps                           List installed apps and which are running
+  app <open|close> <name>        Open or close an app on this PC
+  terminal <on|off>              Allow or block the terminal in the phone app
+  ask-approval <what> [--details TEXT] [--timeout SEC]
+                                 Ask the phone to approve an action (exit code 0 = approved)
   pair [--url URL]               Show a QR code to connect the phone app
   remote-info                    Show how to connect the phone app
   brief <command>                Briefings from websites you follow (run 'clicker brief help')
@@ -340,6 +345,8 @@ async function main() {
       conversation: { type: 'string' },
       image: { type: 'string' },
       rotate: { type: 'boolean', default: false },
+      details: { type: 'string' },
+      timeout: { type: 'string' },
       url: { type: 'string' }
     }
   });
@@ -516,6 +523,48 @@ async function main() {
         imageBase64
       });
       console.log(JSON.stringify({ sent: true, id: data.message.id, conversationId: data.message.conversationId }, null, 2));
+      break;
+    }
+    case 'apps': {
+      const { apps } = await request('GET', '/api/desktop/apps');
+      console.log(JSON.stringify({ running: apps.filter((a) => a.running).map((a) => a.name), installed: apps.map((a) => a.name) }, null, 2));
+      break;
+    }
+    case 'app': {
+      const [verb, ...nameParts] = positionals;
+      if (!['open', 'close'].includes(verb) || !nameParts.length) throw new Error('Usage: pocketpc app <open|close> <name>');
+      const out = await request('POST', `/api/desktop/apps/${verb === 'open' ? 'launch' : 'close'}`, { name: nameParts.join(' ') });
+      console.log(`${verb === 'open' ? 'Opened' : 'Closed'} ${out.name}.`);
+      break;
+    }
+    case 'terminal': {
+      const want = positionals[0];
+      if (!['on', 'off'].includes(want)) throw new Error('Usage: pocketpc terminal <on|off>');
+      const config = await loadConfig();
+      config.terminal = { ...(config.terminal || {}), enabled: want === 'on' };
+      await saveConfig(config);
+      console.log(want === 'on'
+        ? 'Terminal is ON: the phone app (with your key) can now run commands on this PC. Turn it off with: pocketpc terminal off'
+        : 'Terminal is OFF.');
+      break;
+    }
+    case 'ask-approval': {
+      const title = positionals.join(' ').trim();
+      if (!title) throw new Error('Usage: pocketpc ask-approval "<what you want to do>" [--details TEXT] [--timeout SEC]');
+      const id = (await import('node:crypto')).randomUUID();
+      await request('POST', '/api/chat/reply', {
+        conversationId: values.conversation || process.env.CLICKER_CONVERSATION_ID || null,
+        text: 'I need your OK before I continue.',
+        approval: { id, title, details: values.details || '', state: 'pending' }
+      });
+      const deadline = Date.now() + (Number(values.timeout) || 300) * 1000;
+      let state = 'pending';
+      while (state === 'pending' && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 2000));
+        ({ state } = await request('GET', `/api/chat/approval?id=${id}`));
+      }
+      console.log(state === 'pending' ? 'timed out' : state);
+      process.exitCode = state === 'approved' ? 0 : 2;
       break;
     }
     case 'auth-key': {

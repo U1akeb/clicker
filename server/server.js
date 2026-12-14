@@ -12,14 +12,20 @@ import {
   deleteConversation,
   listConversations,
   readChatStore,
+  findApproval,
   resolveApprovalMessage,
   updateChatMessage
 } from './chat-store.js';
+import { notifyPhone } from './notify.js';
 import { ensureAuthToken, loadConfig, saveConfig, verifyBearerToken, verifyToken } from './config.js';
 import { CATALOG } from './briefings/catalog.js';
 import { ensureBeaconTopic, startBeacon } from './beacon.js';
+import { closeApp, findAppByName, iconPath, launchApp, listApps, runningApps } from './desktop/apps.js';
+import { screenShare } from './desktop/screen.js';
+import { openTerminal } from './desktop/terminal.js';
+import { acceptWebSocket } from './ws-session.js';
+import { execFile } from 'node:child_process';
 import { describeAgent, enqueueAgentTurn, runAgentTurn } from './agents.js';
-import { ALLOWED_APPS, launchAllowedApp } from './launcher.js';
 import {
   briefingSettings,
   briefingStatus,
@@ -245,8 +251,9 @@ const SLASH_HELP = [
   '/status — PC + Chrome connection',
   '/tabs — list open Chrome tabs',
   '/screenshot — capture the active tab',
-  '/apps — apps you can open',
-  '/open <app> — open an app on your PC',
+  '/apps — what is running',
+  '/open <app> — open any app on your PC',
+  '/close <app> — close an app',
   '/brief — make a briefing now'
 ].join('\n');
 
@@ -274,12 +281,22 @@ async function runSlashCommand(text) {
           imageBase64: shot.dataUrl.replace(/^data:image\/png;base64,/, '')
         };
       }
-      case '/apps':
-        return { text: `Launchable apps: ${Object.keys(ALLOWED_APPS).join(', ')}\nUsage: /open chrome` };
-      case '/open': {
-        if (!arg) return { text: `Usage: /open <app>\nSupported: ${Object.keys(ALLOWED_APPS).join(', ')}` };
-        const launched = launchAllowedApp(arg);
-        return { text: `Launched ${launched.label} on your PC (pid ${launched.pid ?? 'started'}).` };
+      case '/apps': {
+        const [apps, running] = await Promise.all([listApps(), runningApps()]);
+        const open = apps.filter((a) => running.has(a.id)).map((a) => a.name);
+        return { text: `Running: ${open.join(', ') || 'nothing'}\n${apps.length} apps installed.\nUsage: /open chrome · /close chrome` };
+      }
+      case '/open':
+      case '/close': {
+        if (!arg) return { text: `Usage: ${command} <app>, for example ${command} chrome` };
+        const app = await findAppByName(arg);
+        if (!app) return { text: `No installed app matches "${arg}". Send /apps to see what is running.` };
+        if (command.toLowerCase() === '/open') {
+          await launchApp(app.id);
+          return { text: `Opened ${app.name} on your PC.` };
+        }
+        await closeApp(app.id);
+        return { text: `Closed ${app.name}.` };
       }
       case '/brief':
         startBriefing('phone').catch(async (err) => {
@@ -629,10 +646,20 @@ const server = http.createServer(async (req, res) => {
         approval: body.approval || null,
         imageBase64: body.imageBase64 || null
       });
+      if (body.approval) {
+        notifyPhone({ title: 'Your agent needs your OK', body: body.approval.title || body.text || '', priority: 4, tags: 'raised_hand' }).catch(() => {});
+      }
       sendJson(res, 200, { ok: true, message: msg });
     } catch (err) {
       sendJson(res, 500, { ok: false, error: err.message });
     }
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/chat/approval') {
+    const found = await findApproval(url.searchParams.get('id') || '');
+    if (!found) sendJson(res, 404, { ok: false, error: 'Approval not found.' });
+    else sendJson(res, 200, { ok: true, state: found.approval.state, title: found.approval.title });
     return;
   }
 
@@ -654,8 +681,10 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/launch') {
     try {
       const body = await readJsonBody(req);
-      const launched = launchAllowedApp(body.app || '');
-      sendJson(res, 200, { ok: true, ...launched });
+      const app = await findAppByName(body.app || '');
+      if (!app) throw new Error(`No installed app matches "${body.app || ''}".`);
+      const launched = await launchApp(app.id);
+      sendJson(res, 200, { ok: true, app: launched.id, label: launched.name });
     } catch (err) {
       sendJson(res, 400, { ok: false, error: err.message });
     }
@@ -680,6 +709,7 @@ const server = http.createServer(async (req, res) => {
       agent: { type: cfg.agent.type, label: describeAgent(cfg.agent) },
       user: { name: settings.name || '' },
       beacon: await ensureBeaconTopic(),
+      features: { desktop: true, terminal: Boolean(cfg.terminal?.enabled), screenShared: screenShare.active },
       briefings: {
         latest: latest || null,
         nextRunAt: settings.enabled ? nextRunTime(settings.times) : null,
@@ -690,11 +720,41 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/apps') {
-    sendJson(res, 200, {
-      ok: true,
-      apps: Object.entries(ALLOWED_APPS).map(([id, app]) => ({ id, label: app.label }))
-    });
+    const apps = await listApps();
+    sendJson(res, 200, { ok: true, apps: apps.map((a) => ({ id: a.id, label: a.name })) });
     return;
+  }
+
+  if (url.pathname.startsWith('/api/desktop/apps')) {
+    try {
+      if (req.method === 'GET' && url.pathname === '/api/desktop/apps') {
+        const [apps, running] = await Promise.all([listApps({ fresh: url.searchParams.get('fresh') === '1' }), runningApps()]);
+        sendJson(res, 200, {
+          ok: true,
+          apps: apps.map(({ id, name, description, categories }) => ({ id, name, description, categories, running: running.has(id) }))
+        });
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/desktop/apps/icon') {
+        const file = await iconPath(url.searchParams.get('id') || '');
+        const data = await fs.readFile(file);
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': data.length, 'Cache-Control': 'private, max-age=604800' });
+        res.end(data);
+        return;
+      }
+      if (req.method === 'POST' && (url.pathname === '/api/desktop/apps/launch' || url.pathname === '/api/desktop/apps/close')) {
+        const body = await readJsonBody(req);
+        // Accepts an exact id, or a name the way a person (or an agent) would say it.
+        const id = body.id ? String(body.id) : (await findAppByName(body.name))?.id;
+        if (!id) throw new Error(`No installed app matches "${body.name || ''}" (not installed).`);
+        const result = url.pathname.endsWith('/launch') ? await launchApp(id) : await closeApp(id);
+        sendJson(res, 200, { ok: true, ...result });
+        return;
+      }
+    } catch (err) {
+      sendJson(res, /not installed|not running/.test(err.message) ? 404 : 500, { ok: false, error: err.message });
+      return;
+    }
   }
 
   if (url.pathname === '/api/catalog') {
@@ -770,9 +830,74 @@ function promoteClient(client) {
   console.log(`[clicker-server] Chrome extension connected (${new Date().toISOString()})`);
 }
 
+// Let the person at the PC know when the phone starts or stops watching the screen.
+screenShare.onChange = (active) => {
+  execFile('notify-send', ['-a', 'Pocket PC', '-i', 'video-display', 'Pocket PC', active ? 'Your phone is viewing and controlling this screen.' : 'Your phone stopped viewing this screen.'], () => {});
+};
+
+function handleDesktopSocket(req, socket, url) {
+  const ws = acceptWebSocket(req, socket);
+  if (!ws) return;
+  const viewer = {
+    // On a slow connection, skip frames instead of queueing old ones.
+    frame: (jpeg) => ws.backlog < 300_000 && ws.sendBinary(jpeg),
+    status: (msg) => ws.sendJson(msg)
+  };
+  screenShare.addViewer(viewer, url.searchParams.get('quality') || 'medium');
+  ws.onText((text) => {
+    let msg;
+    try {
+      msg = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (msg.t === 'quality') screenShare.setQuality(msg.level);
+    else screenShare.input(msg);
+  });
+  ws.onClose(() => screenShare.removeViewer(viewer));
+}
+
+async function handleTerminalSocket(req, socket, url) {
+  const ws = acceptWebSocket(req, socket);
+  if (!ws) return;
+  const cfg = await loadConfig();
+  if (!cfg.terminal?.enabled) {
+    ws.sendJson({ event: 'error', message: 'The terminal is switched off. On your PC run: pocketpc terminal on' });
+    ws.close();
+    return;
+  }
+  const term = openTerminal({ cols: Number(url.searchParams.get('cols')) || 80, rows: Number(url.searchParams.get('rows')) || 24 });
+  term.onData((data) => ws.sendBinary(data));
+  term.onExit(() => {
+    ws.sendJson({ event: 'exit' });
+    ws.close();
+  });
+  ws.onBinary((data) => term.write(data));
+  ws.onText((text) => {
+    try {
+      const msg = JSON.parse(text);
+      if (msg.resize) term.resize(Number(msg.resize.cols), Number(msg.resize.rows));
+    } catch {
+      // ignore malformed control messages
+    }
+  });
+  ws.onClose(() => term.kill());
+}
+
 server.on('upgrade', (req, socket) => {
   const url = new URL(req.url || '/', `http://${HOST}:${PORT}`);
   const key = req.headers['sec-websocket-key'];
+  if (url.pathname === '/ws/desktop' || url.pathname === '/ws/terminal') {
+    // The phone's live channels: same rules as every HTTP request (no web pages, key required).
+    if (!key || !isAllowedOrigin(req.headers.origin) || !isAuthorized(req)) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+    if (url.pathname === '/ws/desktop') handleDesktopSocket(req, socket, url);
+    else handleTerminalSocket(req, socket, url).catch(() => socket.destroy());
+    return;
+  }
   if (url.pathname !== '/ws' || !key || !isAllowedOrigin(req.headers.origin)) {
     socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
     socket.destroy();

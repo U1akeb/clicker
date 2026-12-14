@@ -1,6 +1,6 @@
 import readline from 'node:readline';
 import { callServer, request } from '../lib/client.js';
-import { ALLOWED_APPS, launchAllowedApp } from './launcher.js';
+import crypto from 'node:crypto';
 
 const PROTOCOL_VERSION = '2025-06-18';
 const MAX_TEXT = 24000;
@@ -182,10 +182,63 @@ export const TOOLS = [
     }
   },
   {
+    name: 'phone_ask_approval',
+    description:
+      "Ask the user on their phone to approve something BEFORE you do it, and wait for the answer. Use it before anything hard to undo or that acts in the user's name: sending messages or emails, posting, buying or paying, deleting, submitting forms, changing account settings. Returns approved, rejected or timed out (treat a timeout as not approved).",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'What you want to do, in one short line (e.g. "Send the email to Hana")' },
+        details: { type: 'string', description: 'Exactly what will happen: recipient, amount, text to send…' },
+        attachScreenshot: { type: 'boolean', description: 'Attach a screenshot of the browser so the user sees what you see' },
+        timeoutSec: { type: 'number', description: 'How long to wait (default 300)' },
+        conversationId: { type: 'string' }
+      },
+      required: ['title']
+    },
+    run: async (a) => {
+      const id = crypto.randomUUID();
+      let imageBase64 = null;
+      if (a.attachScreenshot) {
+        const shot = await callServer('screenshot', {}).catch(() => null);
+        if (shot) imageBase64 = shot.dataUrl.replace(/^data:image\/png;base64,/, '');
+      }
+      await request('POST', '/api/chat/reply', {
+        conversationId: a.conversationId || process.env.CLICKER_CONVERSATION_ID || null,
+        text: 'I need your OK before I continue.',
+        approval: { id, title: a.title, details: a.details || '', state: 'pending' },
+        imageBase64
+      });
+      const deadline = Date.now() + Math.min(1800, Math.max(15, Number(a.timeoutSec) || 300)) * 1000;
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 2000));
+        const { state } = await request('GET', `/api/chat/approval?id=${id}`);
+        if (state === 'approved') return textResult('approved: the user said yes. Go ahead.');
+        if (state === 'rejected') return textResult('rejected: the user said no. Do NOT do it; tell them you stopped.');
+      }
+      return textResult('timed out: no answer from the user. Do NOT do it; say you are waiting for their approval.');
+    }
+  },
+  {
+    name: 'pc_apps',
+    description: 'List the apps installed on the PC and which ones are running right now.',
+    inputSchema: { type: 'object', properties: {} },
+    run: async () => {
+      const { apps } = await request('GET', '/api/desktop/apps');
+      return textResult({ running: apps.filter((x) => x.running).map((x) => x.name), installed: apps.map((x) => x.name) });
+    }
+  },
+  {
     name: 'pc_open_app',
-    description: `Open an app on the PC. Available: ${Object.keys(ALLOWED_APPS).join(', ')}`,
+    description: 'Open any installed app on the PC by name (e.g. "Chrome", "VS Code", "Files").',
     inputSchema: { type: 'object', properties: { app: { type: 'string' } }, required: ['app'] },
-    run: async (a) => textResult(launchAllowedApp(a.app))
+    run: async (a) => textResult(await request('POST', '/api/desktop/apps/launch', { name: a.app }))
+  },
+  {
+    name: 'pc_close_app',
+    description: 'Close a running app on the PC by name (asks it to quit, like choosing Quit).',
+    inputSchema: { type: 'object', properties: { app: { type: 'string' } }, required: ['app'] },
+    run: async (a) => textResult(await request('POST', '/api/desktop/apps/close', { name: a.app }))
   }
 ];
 
@@ -198,7 +251,7 @@ export async function handleMcpMessage(msg) {
         capabilities: { tools: {} },
         serverInfo: { name: 'clicker', version: '0.2.0' },
         instructions:
-          'Pocket PC controls the user\'s real Chrome browser with a visible cursor. Typical flow: browser_tabs → browser_snapshot → browser_click / browser_type → browser_screenshot to verify. Use phone_send to report back to the user\'s phone.'
+          'Pocket PC controls the user\'s real Chrome browser with a visible cursor. Typical flow: browser_tabs → browser_snapshot → browser_click / browser_type → browser_screenshot to verify. Use phone_send to report back to the user\'s phone. Before anything hard to undo (sending, paying, deleting, submitting), call phone_ask_approval and wait.'
       };
     case 'ping':
       return {};

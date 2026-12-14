@@ -32,7 +32,9 @@ export const DEFAULT_CONFIG = {
   agent: {
     type: 'none',
     timeoutSec: 900
-  }
+  },
+  // A shell from the phone is as powerful as sitting at the PC, so the owner switches it on.
+  terminal: { enabled: false }
 };
 
 function mergeConfig(base, override) {

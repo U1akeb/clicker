@@ -65,6 +65,8 @@ export function buildAgentPrompt({ userText, history = [], conversationId, reply
     transcript || '(none)',
     '',
     `Latest user message: ${userText}`,
+    '',
+    'Safety rule: before anything hard to undo or done in the user\'s name (sending a message or email, posting, paying or buying, deleting, submitting a form, changing settings), ask first with the phone_ask_approval tool (or `clicker ask-approval "<what>"`) and only continue if the answer is "approved".',
     ''
   ];
 

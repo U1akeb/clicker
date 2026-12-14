@@ -206,6 +206,16 @@ export function updateChatMessage(id, patch, chatPath = defaultChatPath()) {
   });
 }
 
+export async function findApproval(id, chatPath = defaultChatPath()) {
+  if (!id) return null;
+  const doc = await readStoreDocument(chatPath);
+  for (const conv of doc.conversations) {
+    const found = (conv.messages || []).find((m) => m.approval && (m.id === id || m.approval.id === id));
+    if (found) return found;
+  }
+  return null;
+}
+
 export function resolveApprovalMessage(id, approved, chatPath = defaultChatPath(), conversationId = null) {
   return withLock(chatPath, async () => {
     const doc = await readStoreDocument(chatPath);
