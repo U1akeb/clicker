@@ -206,6 +206,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       updates.install();
       return;
     }
+    if (updates.state == UpdateState.paused) {
+      updates.download();
+      return;
+    }
     if (await updates.check()) widget.onUpdateAvailable();
   }
 
@@ -301,6 +305,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       UpdateState.ready => 'Install v${u.remoteVersion}',
                       UpdateState.available => 'Update to v${u.remoteVersion}',
                       UpdateState.downloading => 'Downloading in background…',
+                      UpdateState.paused => 'Continue download',
                       UpdateState.checking => 'Checking…',
                       _ => 'Check for update',
                     };
@@ -316,13 +321,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           icon: Icon(u.state == UpdateState.ready ? Icons.system_update_rounded : Icons.download_rounded),
                           label: Text(label),
                         ),
-                        if (u.state == UpdateState.downloading) ...[
+                        if (u.state == UpdateState.downloading || u.state == UpdateState.paused) ...[
                           const SizedBox(height: 12),
                           ClipRRect(borderRadius: BorderRadius.circular(99), child: LinearProgressIndicator(value: u.progress, minHeight: 5)),
                         ],
                         if (u.message.isNotEmpty && u.state != UpdateState.idle) ...[
                           const SizedBox(height: 10),
-                          Text(u.message, style: TextStyle(fontSize: 13, color: u.state == UpdateState.failed ? Neon.pink : Neon.text)),
+                          Text(
+                            u.message,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: u.state == UpdateState.failed ? Neon.pink : u.state == UpdateState.paused ? Neon.amber : Neon.text,
+                            ),
+                          ),
                         ],
                       ],
                     );

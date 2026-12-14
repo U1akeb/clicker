@@ -1,3 +1,4 @@
-Finds your PC by itself when its address changes, on any Wi-Fi or mobile data
-Updates download in the background and ask before installing
-Clicker is now Pocket PC
+Updates continue where they stopped instead of starting over
+If the connection drops, the download retries by itself
+Updates also come from the website, even when your PC is off
+Finds your PC by itself when its address changes

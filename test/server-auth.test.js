@@ -168,3 +168,50 @@ test('topic catalog: pick topics + sources, untick removes only catalog sources'
   const after = await api('GET', '/api/catalog');
   assert.deepEqual(after.selectedTopics, ['movies']);
 });
+
+test('app download can resume: Range, If-Range and 416', async (t) => {
+  const apk = fileURLToPath(new URL('../clicker.apk', import.meta.url));
+  if (!fs.existsSync(apk)) return t.skip('no APK built on this machine');
+  const srv = await startServer();
+  t.after(() => srv.stop());
+  const auth = { Authorization: `Bearer ${TOKEN}` };
+  const file = fs.readFileSync(apk);
+
+  const head = await fetch(`${srv.base}/apk`, { method: 'HEAD', headers: auth });
+  const etag = head.headers.get('etag');
+  assert.equal(head.headers.get('accept-ranges'), 'bytes');
+  assert.equal(Number(head.headers.get('content-length')), file.length);
+
+  // Continue from byte 1000 while the file is unchanged.
+  const part = await fetch(`${srv.base}/apk`, { headers: { ...auth, Range: 'bytes=1000-1999', 'If-Range': etag } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), `bytes 1000-1999/${file.length}`);
+  assert.deepEqual(Buffer.from(await part.arrayBuffer()), file.subarray(1000, 2000));
+
+  // A different ETag means the app was rebuilt: the server restarts the download from the beginning.
+  const changed = await fetch(`${srv.base}/apk`, { headers: { ...auth, Range: 'bytes=1000-', 'If-Range': '"old"' } });
+  assert.equal(changed.status, 200);
+  await changed.arrayBuffer();
+
+  const past = await fetch(`${srv.base}/apk`, { headers: { ...auth, Range: `bytes=${file.length}-` } });
+  assert.equal(past.status, 416);
+});
+
+test('update patch is prepared once and downloaded in resumable pieces', async (t) => {
+  const apk = fileURLToPath(new URL('../clicker.apk', import.meta.url));
+  if (!fs.existsSync(apk)) return t.skip('no APK built on this machine');
+  const srv = await startServer();
+  t.after(() => srv.stop());
+  const headers = { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' };
+  const prepare = () => fetch(`${srv.base}/api/app-patch?prepare=1`, { method: 'POST', headers, body: JSON.stringify({ entries: [] }) }).then((r) => r.json());
+  const a = await prepare();
+  const b = await prepare();
+  assert.equal(a.id, b.id, 'same request gives the same patch id');
+  const first = await fetch(`${srv.base}/api/app-patch/${a.id}`, { headers: { ...headers, Range: 'bytes=0-99' } });
+  assert.equal(first.status, 206);
+  const rest = await fetch(`${srv.base}/api/app-patch/${a.id}`, { headers: { ...headers, Range: 'bytes=100-', 'If-Range': first.headers.get('etag') } });
+  assert.equal(rest.status, 206);
+  const total = (await first.arrayBuffer()).byteLength + (await rest.arrayBuffer()).byteLength;
+  assert.equal(total, a.patchBytes);
+  assert.equal((await fetch(`${srv.base}/api/app-patch/nope`, { headers })).status, 404);
+});

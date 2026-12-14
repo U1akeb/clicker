@@ -110,6 +110,47 @@ function isAuthorized(req) {
   return verifyBearerToken(req.headers.authorization || '', authToken);
 }
 
+// Serves a file or buffer with HTTP Range support, so an interrupted download can continue where it stopped.
+// If-Range carries the ETag the client saw: when the file changed meanwhile, the whole file is sent again.
+function parseRange(header, size) {
+  const m = /^bytes=(\d+)-(\d*)$/.exec(header || '');
+  if (!m) return null;
+  const start = Number(m[1]);
+  const end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  if (start >= size || start > end) return 'invalid';
+  return { start, end };
+}
+
+function serveRanged(req, res, { size, etag, contentType, filename, file, buffer }) {
+  const headers = { 'Content-Type': contentType, 'Accept-Ranges': 'bytes', ETag: etag, 'Cache-Control': 'no-store' };
+  if (filename) headers['Content-Disposition'] = `attachment; filename="${filename}"`;
+  let range = parseRange(req.headers.range, size);
+  const ifRange = req.headers['if-range'];
+  if (range && ifRange && ifRange !== etag) range = null;
+  if (range === 'invalid') {
+    res.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}` });
+    res.end();
+    return;
+  }
+  const start = range ? range.start : 0;
+  const end = range ? range.end : size - 1;
+  res.writeHead(range ? 206 : 200, {
+    ...headers,
+    'Content-Length': end - start + 1,
+    ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {})
+  });
+  if (req.method === 'HEAD') {
+    res.end();
+  } else if (buffer) {
+    res.end(buffer.subarray(start, end + 1));
+  } else {
+    fsSync.createReadStream(file, { start, end }).pipe(res);
+  }
+}
+
+// Prepared update patches, kept briefly so the phone can download them in resumable pieces.
+const patchCache = new Map();
+
 function sendJson(res, statusCode, body) {
   const payload = JSON.stringify(body);
   res.writeHead(statusCode, {
@@ -439,6 +480,22 @@ const server = http.createServer(async (req, res) => {
       const targetApk = await resolveApkPath(abi);
       const { buffer, index } = await loadApkWithIndex(targetApk);
       const patch = createApkPatch(buffer, index, clientEntries);
+      if (url.searchParams.get('prepare') === '1') {
+        // Same phone + same target always gives the same patch, so the id (its hash) survives retries and restarts.
+        const id = crypto.createHash('sha256').update(patch.patchBuffer).digest('hex').slice(0, 24);
+        patchCache.delete(id);
+        patchCache.set(id, patch.patchBuffer);
+        while (patchCache.size > 3) patchCache.delete(patchCache.keys().next().value);
+        sendJson(res, 200, {
+          ok: true,
+          id,
+          patchBytes: patch.patchBytes,
+          targetSize: patch.targetSize,
+          targetSha256: patch.targetSha256,
+          copiedBytes: patch.copiedBytes
+        });
+        return;
+      }
       res.writeHead(200, {
         'Content-Type': 'application/octet-stream',
         'Content-Length': patch.patchBuffer.length,
@@ -455,17 +512,29 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.method === 'GET' && url.pathname === '/apk') {
+  if (req.method === 'GET' && url.pathname.startsWith('/api/app-patch/')) {
+    const id = url.pathname.slice('/api/app-patch/'.length);
+    const patch = patchCache.get(id);
+    if (!patch) {
+      sendJson(res, 404, { ok: false, error: 'Patch expired. Ask for it again.' });
+      return;
+    }
+    serveRanged(req, res, { size: patch.length, etag: `"${id}"`, contentType: 'application/octet-stream', buffer: patch });
+    return;
+  }
+
+  if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/apk') {
     try {
       const abi = url.searchParams.get('abi') || '';
       const targetApk = await resolveApkPath(abi);
       const stat = await fs.stat(targetApk);
-      res.writeHead(200, {
-        'Content-Type': 'application/vnd.android.package-archive',
-        'Content-Length': stat.size,
-        'Content-Disposition': 'attachment; filename="clicker.apk"'
+      serveRanged(req, res, {
+        size: stat.size,
+        etag: `"${stat.size}-${Math.round(stat.mtimeMs)}"`,
+        contentType: 'application/vnd.android.package-archive',
+        filename: 'pocket-pc.apk',
+        file: targetApk
       });
-      fsSync.createReadStream(targetApk).pipe(res);
     } catch {
       sendJson(res, 404, { ok: false, error: 'clicker.apk not found on server.' });
     }

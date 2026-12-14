@@ -12,4 +12,20 @@ rm -f "$OUT/pocket-pc-extension.zip"
 cp apks/clicker-arm64-v8a.apk "$OUT/pocket-pc.apk"
 cp apks/clicker-armeabi-v7a.apk "$OUT/pocket-pc-armv7.apk"
 cp scripts/install.sh "$ROOT/website/public/install.sh"
+
+# version.json lets the phone app update straight from the website (fast CDN, works even when the PC is off).
+node - "$ROOT" "$OUT" <<'NODE'
+const fs = require('fs');
+const path = require('path');
+const [root, out] = process.argv.slice(2);
+const m = fs.readFileSync(path.join(root, 'mobile/pubspec.yaml'), 'utf8').match(/^version:\s*([^\s+#]+)\+(\d+)/m);
+const notes = fs.readFileSync(path.join(root, 'mobile/release-notes.txt'), 'utf8').split('\n').map((l) => l.trim()).filter(Boolean);
+const apk = (file) => ({ url: `/downloads/${file}`, size: fs.statSync(path.join(out, file)).size });
+fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify({
+  versionName: m[1],
+  versionCode: Number(m[2]),
+  notes,
+  apks: { 'arm64-v8a': apk('pocket-pc.apk'), 'armeabi-v7a': apk('pocket-pc-armv7.apk') }
+}, null, 2));
+NODE
 ls -lh "$OUT" "$ROOT/website/public/install.sh"

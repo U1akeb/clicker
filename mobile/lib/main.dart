@@ -80,6 +80,8 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> with WidgetsBinding
     if (!_foreground) return;
     if (_updates.state == UpdateState.ready) {
       _askToInstall();
+    } else if (_updates.state == UpdateState.paused) {
+      _updates.download();
     } else if (_updates.lastCheck == null || DateTime.now().difference(_updates.lastCheck!) > UpdateService.checkEvery) {
       _autoCheck();
     }
@@ -87,7 +89,14 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> with WidgetsBinding
 
   Future<void> _autoCheck() async {
     if (widget.api != null) return;
-    if (await _updates.check() && await _updates.shouldAsk()) _askToUpdate();
+    if (!await _updates.check()) return;
+    // Already downloaded, or interrupted halfway: carry on without asking again.
+    final local = await _updates.localStatus();
+    if (local != 'none') {
+      _updates.download();
+    } else if (await _updates.shouldAsk()) {
+      _askToUpdate();
+    }
   }
 
   void _onUpdateChanged() {
@@ -104,7 +113,7 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> with WidgetsBinding
       } else {
         NativeBridge.notify('Pocket PC update ready', 'Tap to install version ${_updates.remoteVersion}.');
       }
-    } else if (now == UpdateState.failed && _foreground && mounted) {
+    } else if ((now == UpdateState.failed || now == UpdateState.paused) && _foreground && mounted) {
       toast(context, _updates.message);
     }
   }
@@ -268,7 +277,8 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> with WidgetsBinding
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (_updates.state == UpdateState.downloading || _updates.state == UpdateState.ready) _updatePill(),
+          if (_updates.state == UpdateState.downloading || _updates.state == UpdateState.ready || _updates.state == UpdateState.paused)
+            _updatePill(),
           _NeonNavBar(index: _tab, onTap: _goTo),
         ],
       ),
@@ -277,16 +287,23 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> with WidgetsBinding
 
   Widget _updatePill() {
     final ready = _updates.state == UpdateState.ready;
+    final paused = _updates.state == UpdateState.paused;
+    final percent = ((_updates.progress ?? 0) * 100).round();
+    final color = ready ? Neon.lime : paused ? Neon.amber : Neon.cyan;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
       child: GlassCard(
         radius: 18,
         padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-        glow: ready ? Neon.lime : Neon.cyan,
-        onTap: ready ? _askToInstall : null,
+        glow: color,
+        onTap: ready ? _askToInstall : paused ? _updates.download : null,
         child: Row(
           children: [
-            Icon(ready ? Icons.system_update_rounded : Icons.downloading_rounded, color: ready ? Neon.lime : Neon.cyan, size: 20),
+            Icon(
+              ready ? Icons.system_update_rounded : paused ? Icons.play_circle_outline_rounded : Icons.downloading_rounded,
+              color: color,
+              size: 20,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -294,14 +311,22 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> with WidgetsBinding
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    ready ? 'Update v${_updates.remoteVersion} ready, tap to install' : 'Updating Pocket PC… ${((_updates.progress ?? 0) * 100).round()}%',
+                    ready
+                        ? 'Update v${_updates.remoteVersion} ready, tap to install'
+                        : paused
+                            ? 'Update paused at $percent%, tap to continue'
+                            : _updates.message.startsWith('Connection')
+                                ? _updates.message
+                                : 'Updating Pocket PC… $percent%',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontFamily: Neon.display, fontWeight: FontWeight.w600, fontSize: 13),
                   ),
                   if (!ready) ...[
                     const SizedBox(height: 6),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(99),
-                      child: LinearProgressIndicator(value: _updates.progress, minHeight: 4),
+                      child: LinearProgressIndicator(value: _updates.progress, minHeight: 4, color: color),
                     ),
                   ],
                 ],

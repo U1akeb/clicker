@@ -536,47 +536,90 @@ class ClickerApi {
     );
   }
 
+  /// Downloads [url] to [destPath] and can continue an interrupted download.
+  /// What has arrived so far is kept in a `.part` file next to it; the next call asks the server only for the rest.
+  /// The ETag makes sure we never glue together pieces of two different files.
+  Future<int> downloadResumable(
+    String url,
+    String destPath, {
+    bool withAuth = true,
+    void Function(int received, int total)? onProgress,
+  }) async {
+    final part = File('$destPath.part');
+    final tagFile = File('$destPath.etag');
+    var have = await part.exists() ? await part.length() : 0;
+    final savedTag = await tagFile.exists() ? (await tagFile.readAsString()).trim() : '';
+    if (savedTag.isEmpty) have = 0;
+
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      if (withAuth && bearerToken.trim().isNotEmpty) {
+        req.headers.set('Authorization', 'Bearer ${bearerToken.trim()}');
+      }
+      if (have > 0) {
+        req.headers.set('Range', 'bytes=$have-');
+        req.headers.set('If-Range', savedTag);
+      }
+      final res = await req.close().timeout(const Duration(seconds: 40));
+      if (res.statusCode == 416) {
+        // Our partial file no longer matches anything on the server: start clean next time.
+        await res.drain<void>();
+        if (await part.exists()) await part.delete();
+        if (await tagFile.exists()) await tagFile.delete();
+        throw const HttpException('Download restarted');
+      }
+      if (res.statusCode != 200 && res.statusCode != 206) {
+        await res.drain<void>();
+        throw HttpException('Download failed (HTTP ${res.statusCode})');
+      }
+      final resumed = res.statusCode == 206;
+      if (!resumed) have = 0;
+      await tagFile.writeAsString(res.headers.value('etag') ?? '');
+      final total = res.contentLength > 0 ? have + res.contentLength : 0;
+      var received = have;
+      onProgress?.call(received, total);
+      final sink = part.openWrite(mode: resumed ? FileMode.append : FileMode.write);
+      try {
+        // A connection that goes silent for 45 seconds counts as dropped, so we can retry instead of hanging.
+        await for (final chunk in res.timeout(const Duration(seconds: 45))) {
+          sink.add(chunk);
+          received += chunk.length;
+          onProgress?.call(received, total);
+        }
+      } finally {
+        await sink.flush().catchError((_) {});
+        await sink.close().catchError((_) {});
+      }
+      if (total > 0 && received < total) throw const HttpException('Connection dropped');
+      final out = File(destPath);
+      if (await out.exists()) await out.delete();
+      await part.rename(destPath);
+      if (await tagFile.exists()) await tagFile.delete();
+      return received;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// How much of an interrupted download is already on the phone.
+  static Future<int> partialSize(String destPath) async {
+    final part = File('$destPath.part');
+    return await part.exists() ? part.length() : 0;
+  }
+
   Future<({int patchBytes, int targetSize, int copiedBytes})> downloadApkPatch(
     String destPath, {
     required String abi,
     required List<Map<String, dynamic>> entries,
     void Function(int received, int total)? onProgress,
   }) async {
-    final uri = Uri.parse('$_normalizedBase/api/app-patch');
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    try {
-      final req = await client.postUrl(uri);
-      req.headers.set('Content-Type', 'application/json');
-      if (bearerToken.trim().isNotEmpty) {
-        req.headers.set('Authorization', 'Bearer ${bearerToken.trim()}');
-      }
-      final bodyBytes = utf8.encode(jsonEncode({'abi': abi, 'entries': entries}));
-      req.contentLength = bodyBytes.length;
-      req.add(bodyBytes);
-      final res = await req.close().timeout(const Duration(minutes: 3));
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw Exception('Patch download failed (HTTP ${res.statusCode})');
-      }
-      final total = res.contentLength;
-      var received = 0;
-      final outFile = File(destPath);
-      final sink = outFile.openWrite();
-      try {
-        await for (final chunk in res) {
-          sink.add(chunk);
-          received += chunk.length;
-          onProgress?.call(received, total);
-        }
-        await sink.flush();
-      } finally {
-        await sink.close();
-      }
-      final targetSize = int.tryParse(res.headers.value('x-target-size') ?? '') ?? 0;
-      final copiedBytes = int.tryParse(res.headers.value('x-copied-bytes') ?? '') ?? 0;
-      return (patchBytes: received, targetSize: targetSize, copiedBytes: copiedBytes);
-    } finally {
-      client.close(force: true);
-    }
+    // The PC prepares the patch once; the same request always gets the same id, so retries continue the same file.
+    final prep = await _request('POST', '/api/app-patch?prepare=1', body: {'abi': abi, 'entries': entries});
+    final id = _str(prep['id']);
+    if (id.isEmpty) throw Exception('This PC does not support small updates yet.');
+    final received = await downloadResumable('$_normalizedBase/api/app-patch/$id', destPath, onProgress: onProgress);
+    return (patchBytes: received, targetSize: _int(prep['targetSize']), copiedBytes: _int(prep['copiedBytes']));
   }
 
   Future<void> downloadApk(
@@ -585,35 +628,38 @@ class ClickerApi {
     void Function(int received, int total)? onProgress,
   }) async {
     final query = (abi != null && abi.isNotEmpty) ? '?abi=${Uri.encodeQueryComponent(abi)}' : '';
-    final uri = Uri.parse('$_normalizedBase/apk$query');
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    await downloadResumable('$_normalizedBase/apk$query', destPath, onProgress: onProgress);
+  }
+
+  /// The public website also hosts the app, on a fast CDN. Used when the PC is unreachable or has no newer build.
+  static const updateSite = 'https://getpocketpc.vercel.app';
+
+  Future<({String versionName, int versionCode, List<String> notes, String url, int sizeBytes})?> fetchWebsiteVersion({
+    String? abi,
+  }) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
     try {
-      final req = await client.getUrl(uri);
-      if (bearerToken.trim().isNotEmpty) {
-        req.headers.set('Authorization', 'Bearer ${bearerToken.trim()}');
-      }
-      final res = await req.close().timeout(const Duration(minutes: 3));
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw Exception('Download failed (HTTP ${res.statusCode})');
-      }
-      final total = res.contentLength;
-      var received = 0;
-      final outFile = File(destPath);
-      final sink = outFile.openWrite();
-      try {
-        await for (final chunk in res) {
-          sink.add(chunk);
-          received += chunk.length;
-          onProgress?.call(received, total);
-        }
-        await sink.flush();
-      } finally {
-        await sink.close();
-      }
+      final req = await client.getUrl(Uri.parse('$updateSite/downloads/version.json'));
+      final res = await req.close().timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) return null;
+      final data = jsonDecode(await utf8.decoder.bind(res).join()) as Map<String, dynamic>;
+      final apks = data['apks'] as Map<String, dynamic>? ?? {};
+      final pick = (apks[abi] ?? apks['arm64-v8a']) as Map<String, dynamic>?;
+      if (pick == null) return null;
+      return (
+        versionName: _str(data['versionName']),
+        versionCode: _int(data['versionCode']),
+        notes: (data['notes'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
+        url: '$updateSite${_str(pick['url'])}',
+        sizeBytes: _int(pick['size']),
+      );
+    } catch (_) {
+      return null;
     } finally {
       client.close(force: true);
     }
   }
+
   bool get isConfigured => baseUrl.trim().isNotEmpty && bearerToken.trim().isNotEmpty;
 
   Future<Overview> fetchOverview() async {
