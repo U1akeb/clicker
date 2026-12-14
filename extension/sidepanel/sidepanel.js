@@ -95,7 +95,7 @@ async function sendBg(type, payload = {}) {
 pauseBtn.addEventListener('click', async () => {
   try {
     const res = await sendBg('SIDEPANEL_TOGGLE_PAUSE');
-    showFeedback(res.paused ? 'Clicker paused.' : 'Clicker resumed.');
+    showFeedback(res.paused ? 'Pocket PC paused.' : 'Pocket PC resumed.');
   } catch (err) {
     showFeedback(err.message);
   }
@@ -125,7 +125,7 @@ demoBtn.addEventListener('click', async () => {
 reconnectBtn.addEventListener('click', async () => {
   try {
     await sendBg('SIDEPANEL_RECONNECT');
-    showFeedback('Reconnecting to local Clicker server…');
+    showFeedback('Reconnecting to local Pocket PC server…');
   } catch (err) {
     showFeedback(err.message);
   }

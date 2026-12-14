@@ -160,7 +160,7 @@ function dispatchToExtension(action, params = {}) {
   if (!activeClient || activeClient.socket.destroyed) {
     return Promise.reject(
       new Error(
-        'Clicker Chrome extension is not connected. Load the unpacked extension and open the Clicker Side Panel in Chrome.'
+        'Pocket PC Chrome extension is not connected. Load the unpacked extension and open the Pocket PC Side Panel in Chrome.'
       )
     );
   }
@@ -169,7 +169,7 @@ function dispatchToExtension(action, params = {}) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error(`Clicker command "${action}" timed out after ${COMMAND_TIMEOUT_MS}ms.`));
+      reject(new Error(`Pocket PC command "${action}" timed out after ${COMMAND_TIMEOUT_MS}ms.`));
     }, COMMAND_TIMEOUT_MS);
 
     pending.set(id, { resolve, reject, timer, action, params });
@@ -213,13 +213,13 @@ async function runSlashCommand(text) {
   const arg = restWords.join(' ');
   const needsChrome = ['/tabs', '/screenshot'].includes(command.toLowerCase());
   if (needsChrome && !isExtensionConnected()) {
-    return { text: 'Chrome extension is not connected. Open Chrome and check the Clicker side panel.' };
+    return { text: 'Chrome extension is not connected. Open Chrome and check the Pocket PC side panel.' };
   }
   try {
     switch (command.toLowerCase()) {
       case '/status':
         return {
-          text: `Clicker server is online.\nChrome extension: ${isExtensionConnected() ? 'Connected' : 'Disconnected'}\nAgent: ${describeAgent((await loadConfig()).agent)}`
+          text: `Pocket PC server is online.\nChrome extension: ${isExtensionConnected() ? 'Connected' : 'Disconnected'}\nAgent: ${describeAgent((await loadConfig()).agent)}`
         };
       case '/tabs': {
         const tabs = await dispatchToExtension('list_tabs', {});
@@ -799,7 +799,7 @@ server.on('upgrade', (req, socket) => {
           promoteClient(client);
         } else {
           clearTimeout(authTimer);
-          sendJsonFrame({ type: 'auth_error', error: 'Wrong or missing Clicker key.' });
+          sendJsonFrame({ type: 'auth_error', error: 'Wrong or missing Pocket PC key.' });
           clearInterval(client.pingTimer);
           socket.end(encodeFrame(0x8));
           socket.destroy();

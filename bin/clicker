@@ -28,7 +28,7 @@ function buildTarget(positionals, values) {
 }
 
 function printHelp() {
-  console.log(`Usage: clicker <command> [options]
+  console.log(`Usage: pocketpc <command> [options]
 
 Commands:
   status                         Check local server & Chrome extension connection
@@ -54,15 +54,15 @@ Commands:
   form <subcommand>              Google Form auto-fill commands (run 'clicker form --help')
   reply <text> [--conversation ID] [--image FILE]
                                  Send a message to the phone app (agents use this for updates)
-  auth-key [--rotate]            Show the Clicker key (paste it into the extension / phone app)
+  auth-key [--rotate]            Show the Pocket PC key (paste it into the extension / phone app)
   agent                          Show the current agent and which agents are installed
   agent set <type> [--cwd DIR]   Use an agent: ${Object.keys(AGENT_PRESETS).join(', ')}, antigravity, none
   agent set command -- <argv…>   Use any command; {prompt} is replaced by the task text
   pair [--url URL]               Show a QR code to connect the phone app
   remote-info                    Show how to connect the phone app
   brief <command>                Briefings from websites you follow (run 'clicker brief help')
-  mcp                            Run Clicker as an MCP server (for AI agents)
-  mcp install <claude|print>     Add Clicker's tools to an agent (print = config for any other agent)
+  mcp                            Run Pocket PC as an MCP server (for AI agents)
+  mcp install <claude|print>     Add Pocket PC's tools to an agent (print = config for any other agent)
 `);
 }
 
@@ -72,7 +72,7 @@ const CLICKER_BIN = fileURLToPath(import.meta.url);
 function detectPublicUrl(config) {
   if (config.server.publicUrl) return config.server.publicUrl;
   try {
-    const log = execFileSync('journalctl', ['--user', '-u', 'clicker-tunnel', '--no-pager', '-o', 'cat', '-n', '400'], {
+    const log = execFileSync('journalctl', ['--user', '-u', 'pocket-pc-tunnel', '-u', 'clicker-tunnel', '--no-pager', '-o', 'cat', '-n', '400'], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore']
     });
@@ -84,7 +84,7 @@ function detectPublicUrl(config) {
   return '';
 }
 
-const BRIEF_HELP = `Usage: clicker brief <command>
+const BRIEF_HELP = `Usage: pocketpc brief <command>
 
   status                          Schedule, last run and recent briefings
   sources                         List followed websites
@@ -128,7 +128,7 @@ async function handleBriefCli(args) {
       print((await request('GET', '/api/sources')).sources);
       break;
     case 'add': {
-      if (!positionals[0]) throw new Error('Usage: clicker brief add <url> [--name N] [--focus "..."] [--browser]');
+      if (!positionals[0]) throw new Error('Usage: pocketpc brief add <url> [--name N] [--focus "..."] [--browser]');
       const { source } = await request('POST', '/api/sources', {
         url: positionals[0],
         name: values.name,
@@ -171,7 +171,7 @@ async function handleBriefCli(args) {
     }
     case 'schedule': {
       const times = positionals;
-      if (!times.length) throw new Error('Usage: clicker brief schedule 08:00 20:00 | on | off');
+      if (!times.length) throw new Error('Usage: pocketpc brief schedule 08:00 20:00 | on | off');
       const b = await editConfig((cfg) => {
         if (times[0] === 'on' || times[0] === 'off') {
           cfg.enabled = times[0] === 'on';
@@ -194,7 +194,7 @@ async function handleBriefCli(args) {
     }
     case 'notify': {
       const arg = positionals[0];
-      if (!arg) throw new Error('Usage: clicker brief notify <topic | new | off>');
+      if (!arg) throw new Error('Usage: pocketpc brief notify <topic | new | off>');
       const topic = arg === 'off' ? '' : arg === 'new' ? `clicker-${(await import('node:crypto')).randomBytes(9).toString('hex')}` : arg;
       await editConfig((cfg) => {
         cfg.ntfy = { ...(cfg.ntfy || {}), topic };
@@ -222,7 +222,7 @@ async function handleMcpCli(args) {
     execFileSync('claude', ['mcp', 'add', '--scope', 'user', 'clicker', '--', process.execPath, CLICKER_BIN, 'mcp'], {
       stdio: 'inherit'
     });
-    console.log('Clicker tools added to Claude Code. Check with: claude mcp list');
+    console.log('Pocket PC tools added to Claude Code. Check with: claude mcp list');
     return;
   }
   console.log(`Add this MCP server to your agent's config:
@@ -536,7 +536,7 @@ async function main() {
       const link = `clicker://pair?u=${encodeURIComponent(url)}&k=${key}`;
       const { encodeQr, renderQrTerminal } = await import('../lib/qr.js');
       console.log(renderQrTerminal(encodeQr(link)));
-      console.log(`\nScan this with the Clicker app (Settings → Scan QR to connect).\nAddress: ${url}`);
+      console.log(`\nScan this with the Pocket PC app (Settings → Scan QR to connect).\nAddress: ${url}`);
       break;
     }
     case 'remote-info': {

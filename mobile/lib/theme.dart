@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Clicker's dark + neon design language.
+/// Pocket PC's dark + neon design language.
 class Neon {
   static const bg = Color(0xFF07080D);
   static const surface = Color(0xFF0E1018);

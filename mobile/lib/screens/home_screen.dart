@@ -143,7 +143,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Text('Connect your PC', style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 8),
           Text(
-            'On your PC, run  clicker pair  and scan the QR code. That\'s it.',
+            'On your PC, run  pocketpc pair  and scan the QR code. That\'s it.',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Neon.textMuted),
           ),
           const SizedBox(height: 18),

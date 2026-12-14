@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Builds the website download files from the current commit: PC package, Chrome extension, phone app, installer.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT="$ROOT/website/public/downloads"
+mkdir -p "$OUT"
+cd "$ROOT"
+git archive --format=tar.gz --prefix=pocket-pc/ HEAD \
+  > "$OUT/pocket-pc-pc.tar.gz"
+rm -f "$OUT/pocket-pc-extension.zip"
+(cd extension && zip -qr "$OUT/pocket-pc-extension.zip" .)
+cp apks/clicker-arm64-v8a.apk "$OUT/pocket-pc.apk"
+cp apks/clicker-armeabi-v7a.apk "$OUT/pocket-pc-armv7.apk"
+cp scripts/install.sh "$ROOT/website/public/install.sh"
+ls -lh "$OUT" "$ROOT/website/public/install.sh"

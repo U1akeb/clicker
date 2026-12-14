@@ -45,7 +45,7 @@
   let highlightTimer = null;
 
   /**
-   * Lazily mount an isolated Shadow DOM overlay for the Clicker cursor,
+   * Lazily mount an isolated Shadow DOM overlay for the Pocket PC cursor,
    * highlight box, and click ripple.
    */
   function ensureOverlay() {
@@ -912,7 +912,7 @@
     const w = window.innerWidth;
     const h = window.innerHeight;
     const points = [
-      { x: w * 0.25, y: h * 0.30, label: 'Clicker Ready' },
+      { x: w * 0.25, y: h * 0.30, label: 'Pocket PC Ready' },
       { x: w * 0.72, y: h * 0.35, label: 'Hover' },
       { x: w * 0.50, y: h * 0.62, label: 'Click' }
     ];

@@ -153,7 +153,7 @@ async function ensureContentReady(tabId) {
   });
   const verify = await chrome.tabs.sendMessage(tabId, { type: 'CLICKER_PING' });
   if (!verify?.ok) {
-    throw new Error(`Failed to initialize Clicker content script on tab ${tabId}.`);
+    throw new Error(`Failed to initialize Pocket PC content script on tab ${tabId}.`);
   }
 }
 
@@ -282,7 +282,7 @@ async function dispatchTrustedKey(tabId, keyName) {
 async function assertNotPaused() {
   const settings = await getSettings();
   if (settings.paused) {
-    throw new Error('Clicker is currently paused. Resume in the Side Panel first.');
+    throw new Error('Pocket PC is currently paused. Resume in the Side Panel first.');
   }
   return settings;
 }
@@ -605,7 +605,7 @@ async function executeCommand(action, params = {}) {
     }
 
     default:
-      throw new Error(`Unsupported Clicker action: ${action}`);
+      throw new Error(`Unsupported Pocket PC action: ${action}`);
   }
 }
 
@@ -635,7 +635,7 @@ async function ensureSocket() {
     return;
   }
   if (!settings.authKey) {
-    await setSessionState({ connected: false, authError: 'Paste your Clicker key in Settings to connect.' });
+    await setSessionState({ connected: false, authError: 'Paste your Pocket PC key in Settings to connect.' });
     return;
   }
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
@@ -674,13 +674,13 @@ async function ensureSocket() {
       if (msg.type === 'welcome') {
         authRejected = false;
         await setSessionState({ connected: true, authError: '' });
-        await appendLog('info', `Connected to Clicker server at ${settings.wsUrl}`);
+        await appendLog('info', `Connected to Pocket PC server at ${settings.wsUrl}`);
         return;
       }
       if (msg.type === 'auth_error') {
         authRejected = true;
-        await setSessionState({ connected: false, authError: 'Wrong Clicker key. Run `clicker auth-key` on your PC and paste it here.' });
-        await appendLog('error', 'Server rejected the Clicker key.');
+        await setSessionState({ connected: false, authError: 'Wrong Pocket PC key. Run `pocketpc auth-key` on your PC and paste it here.' });
+        await appendLog('error', 'Server rejected the Pocket PC key.');
         return;
       }
       if (msg.type === 'pong') {
@@ -827,7 +827,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const current = await getSettings();
           const paused = !current.paused;
           await chrome.storage.local.set({ paused });
-          await appendLog('info', paused ? 'Paused Clicker' : 'Resumed Clicker');
+          await appendLog('info', paused ? 'Paused Pocket PC' : 'Resumed Pocket PC');
           await broadcastState();
           sendResponse({ ok: true, paused });
           break;

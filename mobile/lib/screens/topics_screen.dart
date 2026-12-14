@@ -252,7 +252,7 @@ class _TopicsScreenState extends State<TopicsScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-          child: Text('Tap to choose. Clicker reads these for you and only reports what\'s new.', style: Theme.of(context).textTheme.bodySmall),
+          child: Text('Tap to choose. Pocket PC reads these for you and only reports what\'s new.', style: Theme.of(context).textTheme.bodySmall),
         ),
         for (final t in chosen) ...[
           SectionHeader(t.label),

@@ -292,8 +292,8 @@ class _BriefingsScreenState extends State<BriefingsScreen> {
       icon: Icons.auto_awesome_rounded,
       title: 'Your first briefing',
       message: _sourceCount == 0
-          ? 'Add the websites you want to follow, then Clicker reads them for you twice a day.'
-          : 'Clicker will read your $_sourceCount sources and pick out what matters.',
+          ? 'Add the websites you want to follow, then Pocket PC reads them for you twice a day.'
+          : 'Pocket PC will read your $_sourceCount sources and pick out what matters.',
       action: _sourceCount == 0
           ? NeonButton(label: 'Pick your interests', icon: Icons.interests_rounded, onPressed: _openTopics)
           : NeonButton(label: 'Brief me now', icon: Icons.bolt_rounded, loading: _running, onPressed: _runNow),
@@ -996,7 +996,7 @@ class _SourcesSheetState extends State<SourcesSheet> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-            child: Text('Clicker reads these for you and only reports what\'s new and important. Swipe left to remove.',
+            child: Text('Pocket PC reads these for you and only reports what\'s new and important. Swipe left to remove.',
                 style: Theme.of(context).textTheme.bodySmall),
           ),
           Padding(

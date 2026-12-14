@@ -35,7 +35,7 @@ class ClickerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Clicker',
+      title: 'Pocket PC',
       debugShowCheckedModeBanner: false,
       theme: Neon.theme(),
       darkTheme: Neon.theme(),
@@ -102,7 +102,7 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> with WidgetsBinding
       if (_foreground) {
         _askToInstall();
       } else {
-        NativeBridge.notify('Clicker update ready', 'Tap to install version ${_updates.remoteVersion}.');
+        NativeBridge.notify('Pocket PC update ready', 'Tap to install version ${_updates.remoteVersion}.');
       }
     } else if (now == UpdateState.failed && _foreground && mounted) {
       toast(context, _updates.message);
@@ -284,7 +284,7 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> with WidgetsBinding
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    ready ? 'Update v${_updates.remoteVersion} ready, tap to install' : 'Updating Clicker… ${((_updates.progress ?? 0) * 100).round()}%',
+                    ready ? 'Update v${_updates.remoteVersion} ready, tap to install' : 'Updating Pocket PC… ${((_updates.progress ?? 0) * 100).round()}%',
                     style: const TextStyle(fontFamily: Neon.display, fontWeight: FontWeight.w600, fontSize: 13),
                   ),
                   if (!ready) ...[

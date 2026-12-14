@@ -1,10 +1,11 @@
 {
-  "name": "clicker",
+  "name": "pocket-pc",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Visual cursor Chrome Extension and local CLI controller.",
+  "description": "Pocket PC: control your PC, browser and AI agent from your phone.",
   "bin": {
+    "pocketpc": "./bin/clicker",
     "clicker": "./bin/clicker"
   },
   "scripts": {
@@ -12,4 +13,3 @@
     "test": "node --test test/"
   }
 }
-

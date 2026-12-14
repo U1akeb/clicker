@@ -157,7 +157,7 @@ export const TOOLS = [
   },
   {
     name: 'phone_send',
-    description: "Send a message (and optional screenshot) to the user's Clicker phone app.",
+    description: "Send a message (and optional screenshot) to the user's Pocket PC phone app.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -198,7 +198,7 @@ export async function handleMcpMessage(msg) {
         capabilities: { tools: {} },
         serverInfo: { name: 'clicker', version: '0.2.0' },
         instructions:
-          'Clicker controls the user\'s real Chrome browser with a visible cursor. Typical flow: browser_tabs → browser_snapshot → browser_click / browser_type → browser_screenshot to verify. Use phone_send to report back to the user\'s phone.'
+          'Pocket PC controls the user\'s real Chrome browser with a visible cursor. Typical flow: browser_tabs → browser_snapshot → browser_click / browser_type → browser_screenshot to verify. Use phone_send to report back to the user\'s phone.'
       };
     case 'ping':
       return {};

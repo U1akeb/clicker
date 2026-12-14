@@ -8,7 +8,7 @@ import '../theme.dart';
 import '../update_service.dart';
 import '../widgets/neon.dart';
 
-/// Parses `clicker://pair?u=URL&k=KEY` from the QR code shown by `clicker pair`.
+/// Parses `clicker://pair?u=URL&k=KEY` from the QR code shown by `pocketpc pair`.
 ({String url, String key})? parsePairingLink(String raw) {
   final uri = Uri.tryParse(raw.trim());
   if (uri == null || uri.scheme != 'clicker' || uri.host != 'pair') return null;
@@ -67,7 +67,7 @@ class _PairScannerPageState extends State<PairScannerPage> {
         Navigator.of(context).pop(pairing);
         return;
       }
-      if (value.isNotEmpty) setState(() => _hint = 'That\'s not a Clicker code. Run  clicker pair  on your PC.');
+      if (value.isNotEmpty) setState(() => _hint = 'That\'s not a Pocket PC code. Run  pocketpc pair  on your PC.');
     }
   }
 
@@ -99,7 +99,7 @@ class _PairScannerPageState extends State<PairScannerPage> {
                 children: [
                   const Text('On your PC run', textAlign: TextAlign.center, style: TextStyle(color: Neon.textMuted)),
                   const SizedBox(height: 6),
-                  const Text('clicker pair', style: TextStyle(fontFamily: 'monospace', fontSize: 18, color: Neon.cyan, fontWeight: FontWeight.w700)),
+                  const Text('pocketpc pair', style: TextStyle(fontFamily: 'monospace', fontSize: 18, color: Neon.cyan, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   Text(_hint ?? 'and point your camera at the QR code.', textAlign: TextAlign.center, style: const TextStyle(color: Neon.textMuted)),
                 ],
@@ -226,7 +226,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text('Run  clicker pair  on your PC and scan the code.', style: Theme.of(context).textTheme.bodySmall),
+                Text('Run  pocketpc pair  on your PC and scan the code.', style: Theme.of(context).textTheme.bodySmall),
                 const SizedBox(height: 14),
                 NeonButton(label: 'Scan QR code', icon: Icons.qr_code_scanner_rounded, expand: true, onPressed: _scan),
               ],
@@ -243,8 +243,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             controller: _tokenCtrl,
             obscureText: _obscure,
             decoration: InputDecoration(
-              labelText: 'Clicker key',
-              helperText: 'Run  clicker auth-key  on your PC',
+              labelText: 'Pocket PC key',
+              helperText: 'Run  pocketpc auth-key  on your PC',
               prefixIcon: const Icon(Icons.key_rounded),
               suffixIcon: IconButton(
                 icon: Icon(_obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded),
@@ -330,7 +330,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 30),
           const Center(child: ClickerLogo(size: 46)),
           const SizedBox(height: 8),
-          Center(child: Text('Clicker', style: Theme.of(context).textTheme.titleMedium)),
+          Center(child: Text('Pocket PC', style: Theme.of(context).textTheme.titleMedium)),
           Center(child: Text('Your PC, your browser, your AI.', style: Theme.of(context).textTheme.bodySmall)),
         ],
       ),

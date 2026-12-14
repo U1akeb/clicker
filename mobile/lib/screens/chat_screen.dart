@@ -62,7 +62,7 @@ class _ChatScreenState extends State<ChatScreen> {
     for (final c in _conversations) {
       if (c.id == _activeConversationId) return c.title;
     }
-    return 'Clicker Agent';
+    return 'Your Agent';
   }
 
   bool get _isWaitingForReply {
@@ -542,7 +542,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 Row(
                   children: [
                     Text(
-                      isSystem ? 'System' : 'Clicker Agent',
+                      isSystem ? 'System' : 'Your Agent',
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                     if (timeStr.isNotEmpty) ...[
@@ -809,7 +809,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             textInputAction: TextInputAction.newline,
                             style: const TextStyle(fontSize: 15),
                             decoration: InputDecoration(
-                              hintText: 'Message Clicker...',
+                              hintText: 'Message your agent...',
                               hintStyle: TextStyle(color: cs.onSurfaceVariant),
                               border: InputBorder.none,
                               contentPadding: const EdgeInsets.symmetric(vertical: 10),
