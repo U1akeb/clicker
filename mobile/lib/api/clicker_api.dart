@@ -280,6 +280,16 @@ class CatalogTopic {
   final List<CatalogSource> sources;
 }
 
+class PcWindow {
+  PcWindow({required this.id, required this.title, required this.app, required this.appId, required this.focused, required this.minimized});
+  final String id;
+  final String title;
+  final String app;
+  final String appId;
+  final bool focused;
+  final bool minimized;
+}
+
 class DesktopApp {
   DesktopApp({required this.id, required this.name, required this.description, required this.running});
   final String id;
@@ -795,6 +805,23 @@ class ClickerApi {
       return DesktopApp(id: _str(a['id']), name: _str(a['name']), description: _str(a['description']), running: a['running'] == true);
     }).toList();
   }
+
+  /// Open windows on the PC, most recently used first. Needs the Pocket PC desktop extension.
+  Future<List<PcWindow>> fetchWindows() async {
+    final res = await _request('GET', '/api/desktop/windows');
+    return (res['windows'] as List<dynamic>? ?? []).whereType<Map<String, dynamic>>().map((w) {
+      return PcWindow(
+        id: _str(w['id']),
+        title: _str(w['title']),
+        app: _str(w['app']),
+        appId: _str(w['appId']),
+        focused: w['focused'] == true,
+        minimized: w['minimized'] == true,
+      );
+    }).toList();
+  }
+
+  Future<void> activateWindow(String id) => _request('POST', '/api/desktop/windows/activate', body: {'id': id});
 
   String appIconUrl(String id) => '$_normalizedBase/api/desktop/apps/icon?id=${Uri.encodeQueryComponent(id)}';
 

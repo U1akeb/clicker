@@ -33,14 +33,15 @@ export class PacketReader {
  * and stops it shortly after the last one leaves, so the PC is only shared while someone watches.
  */
 class ScreenShare {
-  constructor() {
+  constructor(window = '', onChange = () => {}) {
+    this.window = window;
     this.viewers = new Set();
     this.child = null;
     this.info = null;
     this.lastFrame = null;
     this.level = 'medium';
     this.stopTimer = null;
-    this.onChange = () => {};
+    this.onChange = onChange;
   }
 
   get active() {
@@ -50,7 +51,9 @@ class ScreenShare {
   start(level = this.level) {
     this.level = QUALITY[level] ? level : 'medium';
     const q = QUALITY[this.level];
-    const child = spawn('/usr/bin/python3', [SCREEN_PY, `width=${q.width}`, `fps=${q.fps}`, `quality=${q.quality}`], {
+    const args = [SCREEN_PY, `width=${q.width}`, `fps=${q.fps}`, `quality=${q.quality}`];
+    if (this.window) args.push(`window=${this.window}`);
+    const child = spawn('/usr/bin/python3', args, {
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env, DISPLAY: process.env.DISPLAY || ':0', WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY || 'wayland-0' }
     });
@@ -134,4 +137,30 @@ class ScreenShare {
   }
 }
 
-export const screenShare = new ScreenShare();
+/**
+ * All live screen sessions: the whole screen, plus one per pinned window.
+ * Viewers of the same target share one session.
+ */
+class ScreenHub {
+  constructor() {
+    this.shares = new Map();
+    this.onChange = () => {};
+  }
+
+  get active() {
+    return [...this.shares.values()].some((s) => s.active);
+  }
+
+  get(window = '') {
+    const key = String(window || '');
+    if (!this.shares.has(key)) this.shares.set(key, new ScreenShare(key, () => this.onChange(this.active)));
+    return this.shares.get(key);
+  }
+
+  /** Sends a status message (e.g. "a text box was focused") to everyone watching anything. */
+  broadcast(msg) {
+    for (const share of this.shares.values()) share.broadcast(msg);
+  }
+}
+
+export const screenHub = new ScreenHub();

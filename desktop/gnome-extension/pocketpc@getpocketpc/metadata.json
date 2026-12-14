@@ -1,0 +1,7 @@
+{
+  "uuid": "pocketpc@getpocketpc",
+  "name": "Pocket PC",
+  "description": "Lets the Pocket PC phone app list your open windows, show one of them, and bring it to the front. Only programs running as you on this PC can use it.",
+  "shell-version": ["45", "46", "47", "48", "49"],
+  "url": "https://getpocketpc.vercel.app"
+}

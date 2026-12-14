@@ -60,8 +60,12 @@ def keysym_for(ch):
 
 
 class Screen:
-    def __init__(self, max_width, fps, quality):
+    def __init__(self, max_width, fps, quality, window=""):
         self.max_width, self.fps, self.quality = max_width, fps, quality
+        # A window id from the Pocket PC GNOME extension: share only that window ("pinned").
+        self.window = window
+        self.last_raise = 0.0
+        self.held = None
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         self.width = self.height = 0
         self.pipeline = None
@@ -80,15 +84,27 @@ class Screen:
             sc, "/org/gnome/Mutter/ScreenCast", sc, "CreateSession",
             GLib.Variant("(a{sv})", ({"remote-desktop-session-id": GLib.Variant("s", session_id)},)),
         ).unpack()
-        (self.stream_path,) = self.call(
-            sc, sc_path, sc + ".Session", "RecordMonitor",
-            GLib.Variant("(sa{sv})", ("", {"cursor-mode": GLib.Variant("u", 1)})),
-        ).unpack()
+        if self.window:
+            (self.stream_path,) = self.call(
+                sc, sc_path, sc + ".Session", "RecordWindow",
+                GLib.Variant("(a{sv})", ({"window-id": GLib.Variant("t", int(self.window)), "cursor-mode": GLib.Variant("u", 1)},)),
+            ).unpack()
+        else:
+            (self.stream_path,) = self.call(
+                sc, sc_path, sc + ".Session", "RecordMonitor",
+                GLib.Variant("(sa{sv})", ("", {"cursor-mode": GLib.Variant("u", 1)})),
+            ).unpack()
         self.bus.signal_subscribe(
             sc, sc + ".Stream", "PipeWireStreamAdded", self.stream_path, None, Gio.DBusSignalFlags.NONE, self.on_stream
         )
         self.rd = (rd, self.rd_path, rd + ".Session")
+        # GNOME ends the session when the shared window closes (or sharing is stopped from the top bar).
+        self.bus.signal_subscribe(rd, rd + ".Session", "Closed", self.rd_path, None, Gio.DBusSignalFlags.NONE, self.on_closed)
         self.call(*self.rd, "Start")
+
+    def on_closed(self, *_args):
+        status(event="error", message="The pinned window was closed." if self.window else "Screen sharing was stopped on the PC.")
+        self.stop()
 
     def on_stream(self, _bus, _sender, _path, _iface, _signal, params):
         (node_id,) = params.unpack()
@@ -104,6 +120,9 @@ class Screen:
         self.last_frame = 0.0
         self.pipeline.get_by_name("src").get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self.throttle)
         self.pipeline.get_by_name("sink").connect("new-sample", self.on_sample)
+        bus = self.pipeline.get_bus()
+        bus.add_signal_watch()
+        bus.connect("message::eos", lambda *_: self.on_closed())
         self.pipeline.set_state(Gst.State.PLAYING)
 
     def throttle(self, _pad, _info):
@@ -144,7 +163,36 @@ class Screen:
     def key(self, keysym, down):
         self.notify("NotifyKeyboardKeysym", "(ub)", keysym, down)
 
+    def raise_window(self):
+        """Pinned window: bring it to the front before clicks or typing, so they land in it."""
+        now = time.monotonic()
+        if not self.window or now - self.last_raise < 1.5:
+            return False
+        self.last_raise = now
+        self.bus.call(
+            "org.gnome.Shell", "/app/pocketpc/Windows", "app.pocketpc.Windows", "Activate",
+            GLib.Variant("(s)", (str(self.window),)), None, Gio.DBusCallFlags.NONE, 2000, None, None, None,
+        )
+        return True
+
     def handle(self, msg):
+        # While a raised window comes to the front, hold events briefly and replay them in order.
+        if self.held is not None:
+            self.held.append(msg)
+            return
+        if msg.get("t") in ("down", "key", "text", "scroll", "swipe") and self.raise_window():
+            self.held = [msg]
+            GLib.timeout_add(150, self.release_held)
+            return
+        self.apply(msg)
+
+    def release_held(self):
+        held, self.held = self.held or [], None
+        for msg in held:
+            self.apply(msg)
+        return False
+
+    def apply(self, msg):
         t = msg.get("t")
         if t == "move" and self.width:
             x = min(max(float(msg["x"]), 0), 1) * self.width
@@ -256,7 +304,7 @@ if __name__ == "__main__":
     Gst.init(None)
     args = dict(a.split("=") for a in sys.argv[1:])
     try:
-        Screen(int(args.get("width", 1280)), int(args.get("fps", 12)), int(args.get("quality", 55))).run()
+        Screen(int(args.get("width", 1280)), int(args.get("fps", 12)), int(args.get("quality", 55)), args.get("window", "")).run()
     except Exception as err:  # noqa: BLE001
         status(event="error", message=str(err))
         sys.exit(1)

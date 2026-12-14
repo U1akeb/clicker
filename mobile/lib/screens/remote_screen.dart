@@ -7,8 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/clicker_api.dart';
+import '../native_bridge.dart';
 import '../theme.dart';
 import '../widgets/neon.dart';
+import 'apps_screen.dart';
 
 /// Live view of the whole PC screen with touch control.
 ///
@@ -32,6 +34,7 @@ class _RemoteScreenState extends State<RemoteScreen> {
   String _status = 'Connecting to your PC…';
   bool _error = false;
   bool _closing = false;
+  bool _closingOld = false;
   int _attempt = 0;
 
   // Frames: decode one at a time and always jump to the newest, then tell the PC to send the next.
@@ -45,6 +48,10 @@ class _RemoteScreenState extends State<RemoteScreen> {
   Timer? _fpsTimer;
 
   String _quality = 'medium';
+
+  // Pinned window: show only this window, even when others open on top of it on the PC.
+  String _pinnedId = '';
+  String _pinnedTitle = '';
   final _zoom = TransformationController();
 
   // Gestures
@@ -76,7 +83,7 @@ class _RemoteScreenState extends State<RemoteScreen> {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     _resetInput();
-    _connect();
+    _start();
     _fpsTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _fps = _frames);
       _frames = 0;
@@ -100,13 +107,77 @@ class _RemoteScreenState extends State<RemoteScreen> {
 
   // ---------------------------------------------------------------- connection
 
+  /// Restores the last pinned window if it is still open, then connects.
+  Future<void> _start() async {
+    final saved = await NativeBridge.getPref('pinnedWindow');
+    if (saved != null && saved.isNotEmpty) {
+      try {
+        final pin = jsonDecode(saved) as Map<String, dynamic>;
+        final windows = await widget.api.fetchWindows();
+        final match = windows.where((w) => w.id == pin['id']).firstOrNull ??
+            windows.where((w) => w.appId.isNotEmpty && w.appId == pin['appId'] && w.title == pin['title']).firstOrNull;
+        if (match != null) {
+          _pinnedId = match.id;
+          _pinnedTitle = match.app.isEmpty ? match.title : match.app;
+        } else if (mounted) {
+          toast(context, 'Your pinned window is closed. Showing the whole screen.');
+        }
+      } catch (_) {
+        // Window list not available: show the whole screen.
+      }
+    }
+    if (mounted) _connect();
+  }
+
+  Future<void> _pin(PcWindow? window) async {
+    Navigator.of(context).pop();
+    HapticFeedback.mediumImpact();
+    // A minimized window draws nothing; bring it back first.
+    if (window != null && window.minimized) {
+      try {
+        await widget.api.activateWindow(window.id);
+      } catch (_) {}
+    }
+    setState(() {
+      _pinnedId = window?.id ?? '';
+      _pinnedTitle = window == null ? '' : (window.app.isEmpty ? window.title : window.app);
+      _image?.dispose();
+      _image = null;
+      _pendingFrame = null;
+      _zoom.value = Matrix4.identity();
+      _attempt = 0;
+    });
+    await NativeBridge.setPref(
+      'pinnedWindow',
+      window == null ? '' : jsonEncode({'id': window.id, 'appId': window.appId, 'title': window.title}),
+    );
+    final old = _ws;
+    _ws = null;
+    _closingOld = true;
+    await old?.close();
+    _closingOld = false;
+    _connect();
+  }
+
+  Future<void> _choosePin() async {
+    HapticFeedback.selectionClick();
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Neon.surface,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => _PinSheet(api: widget.api, pinnedId: _pinnedId, onPick: _pin),
+    );
+  }
+
   Future<void> _connect() async {
     setState(() {
       _error = false;
       _status = _attempt == 0 ? 'Connecting to your PC…' : 'Reconnecting…';
     });
     try {
-      final ws = await widget.api.openSocket('/ws/desktop?quality=$_quality');
+      final pin = _pinnedId.isEmpty ? '' : '&window=$_pinnedId';
+      final ws = await widget.api.openSocket('/ws/desktop?quality=$_quality$pin');
       if (_closing) {
         ws.close();
         return;
@@ -131,10 +202,10 @@ class _RemoteScreenState extends State<RemoteScreen> {
   }
 
   void _onDropped([String? reason]) {
-    if (_closing || !mounted) return;
+    if (_closing || _closingOld || !mounted) return;
     _ws = null;
     _pendingFrame = null;
-    if (_attempt < 5) {
+    if (_attempt < 5 && !_error) {
       _attempt++;
       setState(() => _status = 'Connection lost. Reconnecting…');
       Future<void>.delayed(Duration(seconds: _attempt), () => mounted && !_closing ? _connect() : null);
@@ -200,7 +271,10 @@ class _RemoteScreenState extends State<RemoteScreen> {
       case 'error':
         setState(() {
           _error = true;
+          _attempt = 99;
           _status = (msg['message'] ?? 'Screen sharing failed.').toString();
+          _image?.dispose();
+          _image = null;
         });
       case 'textFocus':
         _onTextFocus(msg);
@@ -480,6 +554,39 @@ class _RemoteScreenState extends State<RemoteScreen> {
             Text('LIVE · $_fps fps', style: const TextStyle(fontFamily: Neon.display, fontSize: 12, fontWeight: FontWeight.w600)),
           ],
           const Spacer(),
+          Flexible(
+            flex: 0,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: _choosePin,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 150),
+                padding: EdgeInsets.symmetric(horizontal: _pinnedId.isEmpty ? 9 : 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: _pinnedId.isEmpty ? null : Neon.violet.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _pinnedId.isEmpty ? Neon.border : Neon.violet),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(_pinnedId.isEmpty ? Icons.push_pin_outlined : Icons.push_pin_rounded, size: 17, color: _pinnedId.isEmpty ? Neon.text : Neon.violet),
+                    if (_pinnedId.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          _pinnedTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Neon.violet),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
           if (zoomed)
             IconButton(
               tooltip: 'Fit to screen',
@@ -560,6 +667,7 @@ class _RemoteScreenState extends State<RemoteScreen> {
               row(Icons.pan_tool_alt_rounded, 'Hold, then move', 'Drag: select text, move windows'),
               row(Icons.pinch_rounded, 'Two fingers', 'Pinch to zoom, slide to look around'),
               row(Icons.keyboard_rounded, 'Tap a text box', 'Your keyboard opens and types on the PC'),
+              row(Icons.push_pin_rounded, 'Pin a window', 'Keep watching one app, even when others open on top'),
             ],
           ),
         ),
@@ -580,12 +688,38 @@ class _RemoteScreenState extends State<RemoteScreen> {
               Text(_status, textAlign: TextAlign.center, style: TextStyle(color: _error ? Neon.pink : Neon.textMuted)),
               if (_error) ...[
                 const SizedBox(height: 16),
-                OutlinedButton(
-                  onPressed: () {
-                    _attempt = 0;
-                    _connect();
-                  },
-                  child: const Text('Try again'),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    if (_pinnedId.isNotEmpty) ...[
+                      FilledButton.icon(
+                        onPressed: _choosePin,
+                        icon: const Icon(Icons.push_pin_rounded, size: 18),
+                        label: const Text('Pin another window'),
+                      ),
+                      OutlinedButton(
+                        onPressed: () async {
+                          await NativeBridge.setPref('pinnedWindow', '');
+                          setState(() {
+                            _pinnedId = '';
+                            _pinnedTitle = '';
+                            _attempt = 0;
+                          });
+                          _connect();
+                        },
+                        child: const Text('Whole screen'),
+                      ),
+                    ] else
+                      OutlinedButton(
+                        onPressed: () {
+                          _attempt = 0;
+                          _connect();
+                        },
+                        child: const Text('Try again'),
+                      ),
+                  ],
                 ),
               ],
             ],
@@ -773,6 +907,135 @@ class _RemoteScreenState extends State<RemoteScreen> {
       showCursor: false,
       style: const TextStyle(color: Colors.transparent, fontSize: 1),
       decoration: const InputDecoration.collapsed(hintText: ''),
+    );
+  }
+}
+
+/// Picks which window to pin, or the whole screen.
+class _PinSheet extends StatefulWidget {
+  const _PinSheet({required this.api, required this.pinnedId, required this.onPick});
+
+  final ClickerApi api;
+  final String pinnedId;
+  final void Function(PcWindow? window) onPick;
+
+  @override
+  State<_PinSheet> createState() => _PinSheetState();
+}
+
+class _PinSheetState extends State<_PinSheet> {
+  List<PcWindow>? _windows;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.api.fetchWindows().then((w) {
+      if (mounted) setState(() => _windows = w);
+    }).catchError((Object e) {
+      if (mounted) setState(() => _error = errorText(e));
+    });
+  }
+
+  Widget _tile({required Widget leading, required String title, required String subtitle, required bool selected, required VoidCallback onTap}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: GlassCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        color: selected ? Neon.surfaceHigh : null,
+        glow: selected ? Neon.violet : null,
+        onTap: onTap,
+        child: Row(
+          children: [
+            leading,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  if (subtitle.isNotEmpty)
+                    Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Neon.textMuted)),
+                ],
+              ),
+            ),
+            if (selected) const Icon(Icons.push_pin_rounded, color: Neon.violet, size: 19),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final height = MediaQuery.of(context).size.height * 0.7;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: height),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Pin a window', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 4),
+              const Text(
+                'Your phone keeps showing that window, even if something else opens on top of it on the PC.',
+                style: TextStyle(color: Neon.textMuted, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              _tile(
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(gradient: Neon.accentGradient, borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.desktop_windows_rounded, color: Neon.bg, size: 21),
+                ),
+                title: 'Whole screen',
+                subtitle: 'Follows whatever is on the PC',
+                selected: widget.pinnedId.isEmpty,
+                onTap: () => widget.onPick(null),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Neon.amber.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Neon.amber.withValues(alpha: 0.4)),
+                    ),
+                    child: Text(_error!, style: const TextStyle(fontSize: 13, height: 1.4)),
+                  ),
+                )
+              else if (_windows == null)
+                const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+              else
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final w in _windows!)
+                        _tile(
+                          leading: AppIcon(
+                            api: widget.api,
+                            app: DesktopApp(id: w.appId, name: w.app.isEmpty ? w.title : w.app, description: '', running: true),
+                            size: 40,
+                          ),
+                          title: w.app.isEmpty ? w.title : w.app,
+                          subtitle: [if (w.app.isNotEmpty) w.title, if (w.minimized) 'minimized'].join(' · '),
+                          selected: w.id == widget.pinnedId,
+                          onTap: () => widget.onPick(w),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

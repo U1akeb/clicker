@@ -21,7 +21,8 @@ import { ensureAuthToken, loadConfig, saveConfig, verifyBearerToken, verifyToken
 import { CATALOG } from './briefings/catalog.js';
 import { ensureBeaconTopic, startBeacon } from './beacon.js';
 import { closeApp, findAppByName, iconPath, launchApp, listApps, runningApps } from './desktop/apps.js';
-import { screenShare } from './desktop/screen.js';
+import { screenHub } from './desktop/screen.js';
+import { activateWindow, closeWindow, listWindows } from './desktop/windows.js';
 import { openTerminal } from './desktop/terminal.js';
 import { acceptWebSocket } from './ws-session.js';
 import { execFile } from 'node:child_process';
@@ -722,7 +723,7 @@ const server = http.createServer(async (req, res) => {
       user: { name: settings.name || '' },
       beacon: await ensureBeaconTopic(),
       alerts: await ensureAlertsTopic(),
-      features: { desktop: true, terminal: Boolean(cfg.terminal?.enabled), screenShared: screenShare.active },
+      features: { desktop: true, terminal: Boolean(cfg.terminal?.enabled), screenShared: screenHub.active },
       briefings: {
         latest: latest || null,
         nextRunAt: settings.enabled ? nextRunTime(settings.times) : null,
@@ -736,6 +737,24 @@ const server = http.createServer(async (req, res) => {
     const apps = await listApps();
     sendJson(res, 200, { ok: true, apps: apps.map((a) => ({ id: a.id, label: a.name })) });
     return;
+  }
+
+  if (url.pathname.startsWith('/api/desktop/windows')) {
+    try {
+      if (req.method === 'GET' && url.pathname === '/api/desktop/windows') {
+        sendJson(res, 200, { ok: true, windows: await listWindows() });
+        return;
+      }
+      if (req.method === 'POST' && (url.pathname === '/api/desktop/windows/activate' || url.pathname === '/api/desktop/windows/close')) {
+        const body = await readJsonBody(req);
+        const ok = url.pathname.endsWith('/activate') ? await activateWindow(String(body.id || '')) : await closeWindow(String(body.id || ''));
+        sendJson(res, ok ? 200 : 404, ok ? { ok: true } : { ok: false, error: 'That window is gone.' });
+        return;
+      }
+    } catch (err) {
+      sendJson(res, err.code === 'EXTENSION_MISSING' ? 503 : 500, { ok: false, error: err.message, needsSetup: err.code === 'EXTENSION_MISSING' });
+      return;
+    }
   }
 
   if (url.pathname.startsWith('/api/desktop/apps')) {
@@ -844,7 +863,7 @@ function promoteClient(client) {
 }
 
 // Let the person at the PC know when the phone starts or stops watching the screen.
-screenShare.onChange = (active) => {
+screenHub.onChange = (active) => {
   execFile('notify-send', ['-a', 'Pocket PC', '-i', 'video-display', 'Pocket PC', active ? 'Your phone is viewing and controlling this screen.' : 'Your phone stopped viewing this screen.'], () => {});
 };
 
@@ -866,7 +885,9 @@ function handleDesktopSocket(req, socket, url) {
     },
     status: (msg) => ws.sendJson(msg)
   };
-  screenShare.addViewer(viewer, url.searchParams.get('quality') || 'medium');
+  // ?window=<id> pins the view to one window; without it the whole screen is shared.
+  const share = screenHub.get(/^\d+$/.test(url.searchParams.get('window') || '') ? url.searchParams.get('window') : '');
+  share.addViewer(viewer, url.searchParams.get('quality') || 'medium');
   ws.onText((text) => {
     let msg;
     try {
@@ -881,10 +902,10 @@ function handleDesktopSocket(req, socket, url) {
         waiting = null;
         push(next);
       }
-    } else if (msg.t === 'quality') screenShare.setQuality(msg.level);
-    else screenShare.input(msg);
+    } else if (msg.t === 'quality') share.setQuality(msg.level);
+    else share.input(msg);
   });
-  ws.onClose(() => screenShare.removeViewer(viewer));
+  ws.onClose(() => share.removeViewer(viewer));
 }
 
 async function handleTerminalSocket(req, socket, url) {
@@ -1038,7 +1059,7 @@ server.on('upgrade', (req, socket) => {
         sendJsonFrame({ type: 'pong', ts: Date.now() });
       } else if (msg.type === 'focus') {
         // Chrome reports when a text box in the page gains or loses focus; the phone opens its keyboard.
-        screenShare.broadcast({ event: 'textFocus', source: 'chrome', editable: Boolean(msg.editable), password: Boolean(msg.password), multiline: Boolean(msg.multiline), app: 'Google Chrome' });
+        screenHub.broadcast({ event: 'textFocus', source: 'chrome', editable: Boolean(msg.editable), password: Boolean(msg.password), multiline: Boolean(msg.multiline), app: 'Google Chrome' });
       } else if (msg.type === 'response' && msg.id) {
         const entry = pending.get(msg.id);
         if (!entry) continue;

@@ -235,6 +235,18 @@ export const TOOLS = [
     run: async (a) => textResult(await request('POST', '/api/desktop/apps/launch', { name: a.app }))
   },
   {
+    name: 'pc_windows',
+    description: 'List the open windows on the PC (most recently used first), with their ids.',
+    inputSchema: { type: 'object', properties: {} },
+    run: async () => textResult((await request('GET', '/api/desktop/windows')).windows)
+  },
+  {
+    name: 'pc_focus_window',
+    description: 'Bring a window to the front by its id (from pc_windows).',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+    run: async (a) => textResult(await request('POST', '/api/desktop/windows/activate', { id: a.id }))
+  },
+  {
     name: 'pc_close_app',
     description: 'Close a running app on the PC by name (asks it to quit, like choosing Quit).',
     inputSchema: { type: 'object', properties: { app: { type: 'string' } }, required: ['app'] },

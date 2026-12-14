@@ -55,6 +55,31 @@ if [[ -z "$CLOUDFLARED" ]]; then
 fi
 ok "cloudflared ready"
 
+step "Setting up desktop control (live screen, apps, windows)"
+if command -v gnome-shell >/dev/null; then
+  # Live screen and typing use GNOME's own remote-desktop service; these system parts must be present.
+  missing=()
+  /usr/bin/python3 -c 'import gi; gi.require_version("Gst", "1.0"); from gi.repository import Gst; Gst.init(None); assert Gst.ElementFactory.find("pipewiresrc")' 2>/dev/null || missing+=("gstreamer1.0-pipewire gir1.2-gstreamer-1.0 gstreamer1.0-plugins-good")
+  /usr/bin/python3 -c 'import gi; gi.require_version("Atspi", "2.0")' 2>/dev/null || missing+=("gir1.2-atspi-2.0")
+  if (( ${#missing[@]} )); then
+    note "For the live screen, install: sudo apt install ${missing[*]}"
+  fi
+  EXT_UUID="pocketpc@getpocketpc"
+  EXT_DIR="$HOME/.local/share/gnome-shell/extensions/$EXT_UUID"
+  rm -rf "$EXT_DIR" && mkdir -p "$(dirname "$EXT_DIR")" && cp -r "$APP_DIR/desktop/gnome-extension/$EXT_UUID" "$EXT_DIR"
+  enabled="$(gsettings get org.gnome.shell enabled-extensions 2>/dev/null || echo '@as []')"
+  case "$enabled" in
+    *"$EXT_UUID"*) ;;
+    "@as []"|"[]") gsettings set org.gnome.shell enabled-extensions "['$EXT_UUID']" ;;
+    *) gsettings set org.gnome.shell enabled-extensions "${enabled%]}, '$EXT_UUID']" ;;
+  esac
+  gnome-extensions enable "$EXT_UUID" >/dev/null 2>&1 || true
+  ok "Desktop extension installed"
+  note "Log out and back in once so the window list and window pinning switch on."
+else
+  note "Live screen and window control need the GNOME desktop. Everything else works without it."
+fi
+
 step "Starting Pocket PC in the background"
 NODE_BIN="$(command -v node)"
 if [[ -z "${POCKETPC_NO_SERVICE:-}" ]] && command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then
