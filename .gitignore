@@ -22,3 +22,6 @@ mobile/linux/flutter/ephemeral/
 .DS_Store
 mobile/screenshots_test/out/
 mobile/screenshots_test/fixture.json
+website/public/downloads/
+website/public/install.sh
+website/.vercel/

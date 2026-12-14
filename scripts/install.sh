@@ -13,7 +13,7 @@ ok() { printf '  %s✓%s %s\n' "$green" "$reset" "$1"; }
 note() { printf '  %s%s%s\n' "$dim" "$1" "$reset"; }
 fail() { printf '\n  %s✗ %s%s\n\n' "$red" "$1" "$reset"; exit 1; }
 
-printf '\n%s  ╭──────────────────────────────╮\n  │   %sPocket PC%s%s · your PC, in   │\n  │   your pocket.                │\n  ╰──────────────────────────────╯%s\n' "$violet" "$bold$cyan" "$reset" "$violet" "$reset"
+printf '\n%s  ╭───────────────────────────────────────╮\n  │  %sPocket PC%s%s · your PC, in your pocket  │\n  ╰───────────────────────────────────────╯%s\n' "$violet" "$bold$cyan" "$reset" "$violet" "$reset"
 
 step "Checking your computer"
 [[ "$(uname -s)" == "Linux" ]] || fail "Pocket PC currently supports Linux. macOS and Windows are coming soon."
@@ -95,7 +95,7 @@ UNIT
 else
   CLICKER_PORT=$PORT nohup "$NODE_BIN" "$APP_DIR/server/server.js" >"$APP_DIR/server.log" 2>&1 &
   nohup "$CLOUDFLARED" tunnel --no-autoupdate --url "http://127.0.0.1:$PORT" >"$APP_DIR/tunnel.log" 2>&1 &
-  ok "Running (restart it after a reboot with: pocketpc start)"
+  ok "Running (systemd not found, so start it again after a reboot by re-running this installer)"
 fi
 
 step "Connecting your AI agent"

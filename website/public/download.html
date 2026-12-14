@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download · Pocket PC</title>
+  <meta name="description" content="Download Pocket PC for your phone, PC and Chrome.">
+  <meta name="theme-color" content="#07080d">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/"><img src="/img/logo.svg" alt="">Pocket PC</a>
+      <nav class="nav-links">
+        <a href="/#features">Features</a>
+        <a href="/#briefings">Briefings</a>
+        <a href="/#how">How it works</a>
+        <a href="/setup">Setup</a>
+      </nav>
+      <a class="btn btn-primary btn-small" href="/setup">Setup guide</a>
+      <button class="menu-btn" aria-label="Menu">Menu</button>
+    </div>
+  </header>
+
+  <main class="section" style="padding-top:70px">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="eyebrow">Download</span>
+        <h2>Get <span class="grad-text">Pocket PC</span></h2>
+        <p>Three pieces: the app on your phone, a small server on your PC, and an extension for Chrome. The PC installer takes care of most of it.</p>
+      </div>
+
+      <div class="dl-grid">
+        <div class="card dl-card reveal">
+          <div class="icon l">💻</div>
+          <h3>PC (Linux)</h3>
+          <p>Run this in a terminal. It installs Pocket PC, starts the secure tunnel and shows your pairing QR code.</p>
+          <div class="cmd" style="font-size:13px"><code>curl -fsSL https://pocketpc.vercel.app/install.sh | bash</code><button class="copy">Copy</button></div>
+          <p class="meta">Needs Node.js 20+ · macOS &amp; Windows <span class="badge-soon">SOON</span></p>
+          <a class="btn" href="/setup#pc">How it works →</a>
+        </div>
+
+        <div class="card dl-card reveal">
+          <div class="icon">📱</div>
+          <h3>Android app</h3>
+          <p>Install the app, then scan the QR code your PC shows. Android may ask you to allow installing from your browser.</p>
+          <p class="meta">Version 1.2.0 · Android 7+ · iPhone <span class="badge-soon">SOON</span></p>
+          <a class="btn btn-primary" href="/downloads/pocket-pc.apk" download>Download for Android</a>
+          <a class="muted" style="font-size:13.5px;text-align:center;margin-top:12px" href="/downloads/pocket-pc-armv7.apk" download>Older phone? Get the 32-bit version</a>
+        </div>
+
+        <div class="card dl-card reveal">
+          <div class="icon v">🧭</div>
+          <h3>Chrome extension</h3>
+          <p>Lets your phone and AI see and click in your browser, with a visible cursor and an emergency stop.</p>
+          <p class="meta">Chrome, Edge, Brave · Chrome Web Store <span class="badge-soon">SOON</span></p>
+          <a class="btn" href="/downloads/pocket-pc-extension.zip" download>Download extension</a>
+          <a class="muted" style="font-size:13.5px;text-align:center;margin-top:12px" href="/setup#extension">How to install it →</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="/"><img src="/img/logo.svg" alt="">Pocket PC</a>
+      <nav><a href="/setup">Setup</a><a href="/download">Download</a><a href="/#faq">FAQ</a></nav>
+      <span>© 2026 Pocket PC</span>
+    </div>
+  </footer>
+  <script src="/app.js" defer></script>
+</body>
+</html>

@@ -9,7 +9,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-final fixture = jsonDecode(File('screenshots_test/fixture.json').readAsStringSync()) as Map<String, dynamic>;
+// MARKETING=1 renders website screenshots: neutral demo details and real article photos.
+final marketing = Platform.environment['MARKETING'] == '1';
+final outDir = marketing ? 'marketing' : 'out';
+
+final fixture = () {
+  final f = jsonDecode(File('screenshots_test/fixture.json').readAsStringSync()) as Map<String, dynamic>;
+  if (marketing) {
+    final o = f['overview'] as Map<String, dynamic>;
+    (o['user'] as Map<String, dynamic>)['name'] = 'Sam';
+    (o['pc'] as Map<String, dynamic>)['name'] = 'Studio PC';
+    (o['pc'] as Map<String, dynamic>)['cpuPercent'] = 23;
+    (o['pc'] as Map<String, dynamic>)['memPercent'] = 58;
+    (o['chrome'] as Map<String, dynamic>)['connected'] = true;
+    for (final s in (f['briefing'] as Map<String, dynamic>)['stories'] as List) {
+      s['image'] = '';
+    }
+    final latest = (o['briefings'] as Map<String, dynamic>)['latest'] as Map<String, dynamic>;
+    latest['image'] = '';
+  }
+  return f;
+}();
 
 class FakeApi extends ClickerApi {
   FakeApi() : super(baseUrl: 'https://pc.example.com', bearerToken: 'k');
@@ -49,7 +69,7 @@ class FakeApi extends ClickerApi {
 
   @override
   Future<({String activeConversationId, List<ConversationSummary> conversations})> fetchConversations() async =>
-      (activeConversationId: 'c1', conversations: [ConversationSummary(id: 'c1', title: 'Chrome tabs', updatedAt: '')]);
+      (activeConversationId: 'c1', conversations: [ConversationSummary(id: 'c1', title: marketing ? 'Flight to Lisbon' : 'Chrome tabs', updatedAt: '')]);
 
   @override
   Future<({bool connected, String conversationId, List<ChatMessage> messages})> fetchChat([String? conversationId]) async {
@@ -58,13 +78,15 @@ class FakeApi extends ClickerApi {
       connected: true,
       conversationId: 'c1',
       messages: [
-        ChatMessage(id: '1', role: 'user', text: 'How many Chrome tabs do I have open?', createdAt: now),
+        ChatMessage(id: '1', role: 'user', text: marketing ? 'Find me the cheapest flight to Lisbon on March 14' : 'How many Chrome tabs do I have open?', createdAt: now),
         ChatMessage(
           id: '2',
           role: 'assistant',
+          text: marketing
+              ? 'Found it. The cheapest flight to Lisbon on March 14 is €89 (TAP, 07:40). I opened it in a new tab, so you can book it when you\'re ready.'
           createdAt: now,
         ),
-        ChatMessage(id: '3', role: 'user', text: 'Open YouTube and play lofi music', createdAt: now, status: 'running'),
+        ChatMessage(id: '3', role: 'user', text: marketing ? 'Now play some lofi music on YouTube' : 'Open YouTube and play lofi music', createdAt: now, status: 'running'),
       ],
     );
   }
@@ -134,7 +156,16 @@ void main() {
   Future<void> shot(WidgetTester tester, String name) async {
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(seconds: 2));
-    await expectLater(find.byType(ClickerApp), matchesGoldenFile('out/$name.png'));
+    // Let real image files finish loading before capturing.
+    await tester.runAsync(() async {
+      for (final el in find.byType(Image).evaluate()) {
+        final image = (el.widget as Image).image;
+        if (image is FileImage) await precacheImage(image, el);
+      }
+    });
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    await expectLater(find.byType(ClickerApp), matchesGoldenFile('$outDir/$name.png'));
   }
 
   Future<void> finish(WidgetTester tester) async {
