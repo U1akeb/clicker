@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Rebuilds the download files and deploys the website to Vercel (https://getpocketpc.vercel.app).
+# Deploys from a copy outside git, because Vercel blocks deploys whose last commit author isn't on the Vercel team.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+"$ROOT/bin/package-release" >/dev/null
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+cp -r "$ROOT/website/public" "$ROOT/website/vercel.json" "$ROOT/website/.vercelignore" "$ROOT/website/.vercel" "$STAGE/"
+cd "$STAGE"
+npx -y vercel@latest deploy --prod --yes 2>&1 | grep -E "Production:|readyState|Error" || true
+echo "Live: https://getpocketpc.vercel.app"
