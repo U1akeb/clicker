@@ -84,6 +84,7 @@ class FakeApi extends ClickerApi {
           role: 'assistant',
           text: marketing
               ? 'Found it. The cheapest flight to Lisbon on March 14 is €89 (TAP, 07:40). I opened it in a new tab, so you can book it when you\'re ready.'
+              : 'You have 16 tabs open. The active one is TikTok. Others include WhatsApp, GitHub, YouTube and Google Gemini.',
           createdAt: now,
         ),
         ChatMessage(id: '3', role: 'user', text: marketing ? 'Now play some lofi music on YouTube' : 'Open YouTube and play lofi music', createdAt: now, status: 'running'),
@@ -121,6 +122,7 @@ class FakeApi extends ClickerApi {
 
   @override
   Future<List<Map<String, dynamic>>> fetchTabs() async => [
+        {'id': 1, 'title': 'Inbox · Gmail', 'url': 'https://mail.google.com/', 'active': false},
         {'id': 2, 'title': 'YouTube', 'url': 'https://www.youtube.com/', 'active': true},
         {'id': 3, 'title': 'QonjoNet/QonjoCore', 'url': 'https://github.com/QonjoNet/QonjoCore', 'active': false},
       ];

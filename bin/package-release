@@ -6,6 +6,7 @@ OUT="$ROOT/website/public/downloads"
 mkdir -p "$OUT"
 cd "$ROOT"
 git archive --format=tar.gz --prefix=pocket-pc/ HEAD \
+  bin lib server desktop extension forms telegram config/form-profile.example.json package.json README.md \
   > "$OUT/pocket-pc-pc.tar.gz"
 rm -f "$OUT/pocket-pc-extension.zip"
 (cd extension && zip -qr "$OUT/pocket-pc-extension.zip" .)

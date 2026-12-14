@@ -8,6 +8,7 @@ Visual cursor browser automation controlled locally by your AI assistant or CLI,
 - `server/` — Zero-dependency local Node.js WebSocket & HTTP bridge (`127.0.0.1:3847`, `/api/command`, `/api/batch`).
 - `telegram/` — Telegram Web K (`web.telegram.org/k/`) specialization (`telegram.js`, `watcher.js`, `UI_MAP.md`).
 - `forms/` — Google Form auto-filler (`google-form.js`) driven by `config/form-profile.json` (copy it from `config/form-profile.example.json`).
+- `bin/clicker` — Local CLI client (`status`, `tabs`, `snapshot`, `query`, `read`, `hover`, `click`, `type`, `select`, `key`, `scroll`, `batch`, `screenshot`, `demo`, `detach`, `tg`, `form`).
 
 ## Setup
 
@@ -39,8 +40,4 @@ Visual cursor browser automation controlled locally by your AI assistant or CLI,
 ./bin/clicker tg send --seq 1..10 --chat "Saved Messages"
 ./bin/clicker tg watch-form --chat "Nebiba"
 ./bin/clicker form fill --no-submit
-```
-
-
-```bash
 ```

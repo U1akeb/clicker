@@ -298,8 +298,7 @@ async function main() {
     return;
   }
 
-    return;
-  }
+
 
   if (command === 'agent') {
     await handleAgentCli(rest);
