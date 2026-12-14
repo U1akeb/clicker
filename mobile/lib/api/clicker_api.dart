@@ -455,7 +455,7 @@ class ClickerApi {
     );
   }
 
-  Future<({String versionName, int versionCode, bool apkAvailable, bool patchSupported, int sizeBytes})>
+  Future<({String versionName, int versionCode, bool apkAvailable, bool patchSupported, int sizeBytes, List<String> notes})>
       fetchAppVersion({String? abi}) async {
     final query = (abi != null && abi.isNotEmpty) ? '?abi=${Uri.encodeQueryComponent(abi)}' : '';
     final res = await _request('GET', '/api/app-version$query');
@@ -465,6 +465,7 @@ class ClickerApi {
       apkAvailable: res['apkAvailable'] == true,
       patchSupported: res['patchSupported'] == true,
       sizeBytes: (res['sizeBytes'] as num?)?.toInt() ?? 0,
+      notes: (res['notes'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
     );
   }
 

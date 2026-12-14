@@ -11,6 +11,7 @@ import 'screens/control_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/settings_screen.dart';
 import 'theme.dart';
+import 'update_service.dart';
 import 'widgets/neon.dart';
 
 void main() {
@@ -53,8 +54,12 @@ class ClickerHomeShell extends StatefulWidget {
   State<ClickerHomeShell> createState() => _ClickerHomeShellState();
 }
 
-class _ClickerHomeShellState extends State<ClickerHomeShell> {
+class _ClickerHomeShellState extends State<ClickerHomeShell> with WidgetsBindingObserver {
   late final ClickerApi _api = widget.api ?? ClickerApi(baseUrl: '');
+  late final UpdateService _updates = UpdateService(_api);
+  UpdateState _lastUpdateState = UpdateState.idle;
+  bool _foreground = true;
+  bool _dialogOpen = false;
   final _pendingPrompt = ValueNotifier<String?>(null);
   final _configVersion = ValueNotifier<int>(0);
   final _controlActive = ValueNotifier<bool>(false);
@@ -64,11 +69,93 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _updates.addListener(_onUpdateChanged);
     _loadSavedConfig();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) return;
+    if (_updates.state == UpdateState.ready) {
+      _askToInstall();
+    } else if (_updates.lastCheck == null || DateTime.now().difference(_updates.lastCheck!) > UpdateService.checkEvery) {
+      _autoCheck();
+    }
+  }
+
+  Future<void> _autoCheck() async {
+    if (widget.api != null) return;
+    if (await _updates.check() && await _updates.shouldAsk()) _askToUpdate();
+  }
+
+  void _onUpdateChanged() {
+    final now = _updates.state;
+    if (now == _lastUpdateState) {
+      if (mounted) setState(() {});
+      return;
+    }
+    _lastUpdateState = now;
+    if (mounted) setState(() {});
+    if (now == UpdateState.ready) {
+      if (_foreground) {
+        _askToInstall();
+      } else {
+        NativeBridge.notify('Clicker update ready', 'Tap to install version ${_updates.remoteVersion}.');
+      }
+    } else if (now == UpdateState.failed && _foreground && mounted) {
+      toast(context, _updates.message);
+    }
+  }
+
+  Future<void> _askToUpdate() async {
+    if (_dialogOpen || !mounted) return;
+    _dialogOpen = true;
+    final yes = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => _UpdateSheet(
+        title: 'Update available',
+        version: _updates.remoteVersion,
+        notes: _updates.notes,
+        primary: 'Update now',
+        primaryIcon: Icons.download_rounded,
+        footnote: 'Downloads in the background. You can keep using the app.',
+      ),
+    );
+    _dialogOpen = false;
+    if (yes == true) {
+      _updates.download();
+    } else {
+      await _updates.skipForNow();
+    }
+  }
+
+  Future<void> _askToInstall() async {
+    if (_dialogOpen || !mounted) return;
+    _dialogOpen = true;
+    final yes = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => _UpdateSheet(
+        title: 'Update ready',
+        version: _updates.remoteVersion,
+        notes: _updates.notes,
+        primary: 'Install now',
+        primaryIcon: Icons.system_update_rounded,
+        footnote: 'Android will ask you to confirm. The app restarts in a few seconds.',
+      ),
+    );
+    _dialogOpen = false;
+    if (yes == true) _updates.install();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _updates.removeListener(_onUpdateChanged);
+    _updates.dispose();
     _pendingPrompt.dispose();
     _configVersion.dispose();
     _controlActive.dispose();
@@ -85,6 +172,7 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> {
       if (link != null) await _applyPairingLink(link, notify: false);
     }
     if (mounted) setState(() => _ready = true);
+    if (widget.api == null) Future<void>.delayed(const Duration(seconds: 3), _autoCheck);
   }
 
   Future<void> _applyPairingLink(String link, {bool notify = true}) async {
@@ -119,8 +207,12 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> {
   Future<void> _openSettings() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            SettingsScreen(api: _api, onConfigChanged: _configChanged),
+        builder: (_) => SettingsScreen(
+          api: _api,
+          updates: _updates,
+          onConfigChanged: _configChanged,
+          onUpdateAvailable: _askToUpdate,
+        ),
       ),
     );
     _configChanged();
@@ -163,7 +255,124 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> {
     return Scaffold(
       extendBody: true,
       body: IndexedStack(index: _tab, children: pages),
-      bottomNavigationBar: _NeonNavBar(index: _tab, onTap: _goTo),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_updates.state == UpdateState.downloading || _updates.state == UpdateState.ready) _updatePill(),
+          _NeonNavBar(index: _tab, onTap: _goTo),
+        ],
+      ),
+    );
+  }
+
+  Widget _updatePill() {
+    final ready = _updates.state == UpdateState.ready;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+      child: GlassCard(
+        radius: 18,
+        padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+        glow: ready ? Neon.lime : Neon.cyan,
+        onTap: ready ? _askToInstall : null,
+        child: Row(
+          children: [
+            Icon(ready ? Icons.system_update_rounded : Icons.downloading_rounded, color: ready ? Neon.lime : Neon.cyan, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    ready ? 'Update v${_updates.remoteVersion} ready, tap to install' : 'Updating Clicker… ${((_updates.progress ?? 0) * 100).round()}%',
+                    style: const TextStyle(fontFamily: Neon.display, fontWeight: FontWeight.w600, fontSize: 13),
+                  ),
+                  if (!ready) ...[
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: LinearProgressIndicator(value: _updates.progress, minHeight: 4),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UpdateSheet extends StatelessWidget {
+  const _UpdateSheet({
+    required this.title,
+    required this.version,
+    required this.notes,
+    required this.primary,
+    required this.primaryIcon,
+    required this.footnote,
+  });
+
+  final String title;
+  final String version;
+  final List<String> notes;
+  final String primary;
+  final IconData primaryIcon;
+  final String footnote;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const ClickerLogo(size: 44),
+                const SizedBox(width: 12),
+                Expanded(child: GradientText(title, style: Theme.of(context).textTheme.headlineSmall)),
+                Tag('v$version', color: Neon.cyan),
+              ],
+            ),
+            if (notes.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              Text('WHAT\'S NEW', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Neon.textMuted)),
+              const SizedBox(height: 10),
+              for (final n in notes.take(6))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(padding: EdgeInsets.only(top: 3), child: Icon(Icons.auto_awesome_rounded, size: 15, color: Neon.cyan)),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(n, style: Theme.of(context).textTheme.bodyMedium)),
+                    ],
+                  ),
+                ),
+            ],
+            const SizedBox(height: 8),
+            Text(footnote, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Later')),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 2,
+                  child: NeonButton(label: primary, icon: primaryIcon, expand: true, onPressed: () => Navigator.of(context).pop(true)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

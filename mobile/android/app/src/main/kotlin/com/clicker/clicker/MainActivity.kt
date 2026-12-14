@@ -1,5 +1,8 @@
 package com.clicker.clicker
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -75,6 +78,17 @@ class MainActivity : FlutterActivity() {
                             )
                         )
                     }
+                    "getPref" -> {
+                        result.success(prefs.getString(call.argument<String>("key") ?: "", null))
+                    }
+                    "setPref" -> {
+                        prefs.edit().putString(call.argument<String>("key") ?: "", call.argument<String>("value")).apply()
+                        result.success(true)
+                    }
+                    "notify" -> {
+                        showNotification(call.argument<String>("title") ?: "Clicker", call.argument<String>("body") ?: "")
+                        result.success(true)
+                    }
                     "getInitialLink" -> {
                         result.success(pendingLink)
                         pendingLink = null
@@ -139,6 +153,35 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun showNotification(title: String, body: String) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channelId = "clicker_updates"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(channelId, "App updates", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+        val open = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            android.app.Notification.Builder(this, channelId)
+        } else {
+            @Suppress("DEPRECATION")
+            android.app.Notification.Builder(this)
+        }
+        val notification = builder
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(1001, notification)
     }
 
     private fun readInstalledApkInfo(): Map<String, Any> {

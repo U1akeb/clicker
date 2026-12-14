@@ -52,6 +52,26 @@ class NativeBridge {
     });
   }
 
+  static Future<String?> getPref(String key) async {
+    try {
+      return await _channel.invokeMethod<String>('getPref', {'key': key});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> setPref(String key, String value) async {
+    try {
+      await _channel.invokeMethod('setPref', {'key': key, 'value': value});
+    } catch (_) {}
+  }
+
+  static Future<void> notify(String title, String body) async {
+    try {
+      await _channel.invokeMethod('notify', {'title': title, 'body': body});
+    } catch (_) {}
+  }
+
   static Future<String> getCacheDir() async {
     final path = await _channel.invokeMethod<String>('getCacheDir');
     return path ?? '/data/local/tmp';

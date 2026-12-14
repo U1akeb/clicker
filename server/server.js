@@ -410,10 +410,15 @@ const server = http.createServer(async (req, res) => {
       } catch {
         apkStat = null;
       }
+      const notes = await fs
+        .readFile(path.join(ROOT_DIR, 'mobile', 'release-notes.txt'), 'utf8')
+        .then((t) => t.split('\n').map((l) => l.trim()).filter(Boolean))
+        .catch(() => []);
       sendJson(res, 200, {
         ok: true,
         versionName,
         versionCode,
+        notes,
         apkAvailable: Boolean(apkStat),
         patchSupported: true,
         sizeBytes: apkStat ? apkStat.size : 0,

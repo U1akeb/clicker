@@ -1,0 +1,4 @@
+Updates now download in the background, even if you leave the page
+The app asks before updating, and reminds you with a notification when it's ready
+Pick your interests: AI, tech, movies, sports, music, gaming and more
+Touch control: tap, hold and swipe on the live view to use your browser

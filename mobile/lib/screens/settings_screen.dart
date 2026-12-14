@@ -5,6 +5,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../api/clicker_api.dart';
 import '../native_bridge.dart';
 import '../theme.dart';
+import '../update_service.dart';
 import '../widgets/neon.dart';
 
 /// Parses `clicker://pair?u=URL&k=KEY` from the QR code shown by `clicker pair`.
@@ -112,10 +113,18 @@ class _PairScannerPageState extends State<PairScannerPage> {
 }
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.api, required this.onConfigChanged});
+  const SettingsScreen({
+    super.key,
+    required this.api,
+    required this.updates,
+    required this.onConfigChanged,
+    required this.onUpdateAvailable,
+  });
 
   final ClickerApi api;
+  final UpdateService updates;
   final VoidCallback onConfigChanged;
+  final VoidCallback onUpdateAvailable;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -128,9 +137,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _status = '';
   bool _statusOk = false;
   bool _testing = false;
-  String _updateStatus = '';
-  double? _downloadProgress;
-  bool _updating = false;
   String _installedVersion = '';
 
   @override
@@ -190,77 +196,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _checkAndInstallUpdate() async {
-    if (_updating) return;
-    setState(() {
-      _updating = true;
-      _downloadProgress = null;
-      _updateStatus = 'Checking for updates…';
-    });
-    try {
-      final localVer = await NativeBridge.getAppVersion();
-      final apkInfo = await NativeBridge.getInstalledApkInfo();
-      final remote = await widget.api.fetchAppVersion(abi: apkInfo?.abi);
-      if (!remote.apkAvailable) {
-        if (mounted) setState(() => _updateStatus = 'No app update on your PC yet.');
-        return;
-      }
-      // Split-per-ABI builds add 1000 × ABI to the version code (e.g. 2004 = arm64 build 4).
-      if (remote.versionCode <= localVer.versionCode % 1000) {
-        if (mounted) setState(() => _updateStatus = 'You have the latest version (v${localVer.versionName}).');
-        return;
-      }
-      final cacheDir = await NativeBridge.getCacheDir();
-      final apkFile = '$cacheDir/clicker-update.apk';
-      var patchedOk = false;
-
-      if (remote.patchSupported && apkInfo != null && apkInfo.entries.isNotEmpty) {
-        try {
-          if (mounted) setState(() => _updateStatus = 'Downloading v${remote.versionName} (only what changed)…');
-          final patchFile = '$cacheDir/clicker-update.patch';
-          final stats = await widget.api.downloadApkPatch(
-            patchFile,
-            abi: apkInfo.abi,
-            entries: apkInfo.entries,
-            onProgress: (received, total) {
-              if (mounted && total > 0) setState(() => _downloadProgress = received / total);
-            },
-          );
-          if (mounted) setState(() => _updateStatus = 'Applying update (${(stats.patchBytes / 1048576).toStringAsFixed(1)} MB)…');
-          await NativeBridge.applyApkPatch(patchFile, apkFile);
-          patchedOk = true;
-        } catch (_) {
-          patchedOk = false;
-        }
-      }
-
-      if (!patchedOk) {
-        if (mounted) {
-          setState(() {
-            _downloadProgress = null;
-            _updateStatus = 'Downloading v${remote.versionName}…';
-          });
-        }
-        await widget.api.downloadApk(
-          apkFile,
-          abi: apkInfo?.abi,
-          onProgress: (received, total) {
-            if (mounted && total > 0) setState(() => _downloadProgress = received / total);
-          },
-        );
-      }
-      if (mounted) {
-        setState(() {
-          _downloadProgress = 1;
-          _updateStatus = 'Ready! Opening the installer…';
-        });
-      }
-      await NativeBridge.installApk(apkFile);
-    } catch (e) {
-      if (mounted) setState(() => _updateStatus = 'Update failed: ${errorText(e)}');
-    } finally {
-      if (mounted) setState(() => _updating = false);
+  Future<void> _checkForUpdate() async {
+    final updates = widget.updates;
+    if (updates.state == UpdateState.ready) {
+      updates.install();
+      return;
     }
+    if (await updates.check()) widget.onUpdateAvailable();
   }
 
   @override
@@ -347,19 +289,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 8),
                 Text('New versions come straight from your PC. Only the changed parts are downloaded.', style: Theme.of(context).textTheme.bodySmall),
                 const SizedBox(height: 14),
-                OutlinedButton.icon(
-                  onPressed: _updating ? null : _checkAndInstallUpdate,
-                  icon: const Icon(Icons.download_rounded),
-                  label: const Text('Check for update'),
+                ListenableBuilder(
+                  listenable: widget.updates,
+                  builder: (context, _) {
+                    final u = widget.updates;
+                    final label = switch (u.state) {
+                      UpdateState.ready => 'Install v${u.remoteVersion}',
+                      UpdateState.available => 'Update to v${u.remoteVersion}',
+                      UpdateState.downloading => 'Downloading in background…',
+                      UpdateState.checking => 'Checking…',
+                      _ => 'Check for update',
+                    };
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: u.busy
+                              ? null
+                              : u.state == UpdateState.available
+                                  ? widget.onUpdateAvailable
+                                  : _checkForUpdate,
+                          icon: Icon(u.state == UpdateState.ready ? Icons.system_update_rounded : Icons.download_rounded),
+                          label: Text(label),
+                        ),
+                        if (u.state == UpdateState.downloading) ...[
+                          const SizedBox(height: 12),
+                          ClipRRect(borderRadius: BorderRadius.circular(99), child: LinearProgressIndicator(value: u.progress, minHeight: 5)),
+                        ],
+                        if (u.message.isNotEmpty && u.state != UpdateState.idle) ...[
+                          const SizedBox(height: 10),
+                          Text(u.message, style: TextStyle(fontSize: 13, color: u.state == UpdateState.failed ? Neon.pink : Neon.text)),
+                        ],
+                      ],
+                    );
+                  },
                 ),
-                if (_downloadProgress != null) ...[
-                  const SizedBox(height: 12),
-                  ClipRRect(borderRadius: BorderRadius.circular(99), child: LinearProgressIndicator(value: _downloadProgress, minHeight: 5)),
-                ],
-                if (_updateStatus.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(_updateStatus, style: const TextStyle(fontSize: 13)),
-                ],
               ],
             ),
           ),
