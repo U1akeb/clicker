@@ -574,9 +574,14 @@ async function executeCommand(action, params = {}) {
       await chrome.windows.update(tab.windowId, { focused: true });
       await chrome.tabs.update(tab.id, { active: true });
       await sleep(80);
-      const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
-      await appendLog('info', `Captured screenshot of tab ${tab.id}`);
-      return { tabId: tab.id, url: tab.url, title: tab.title, dataUrl };
+      const jpeg = params.format === 'jpeg';
+      const dataUrl = await chrome.tabs.captureVisibleTab(
+        tab.windowId,
+        jpeg ? { format: 'jpeg', quality: Math.min(95, Math.max(20, Number(params.quality) || 60)) } : { format: 'png' }
+      );
+      if (!params.quiet) await appendLog('info', `Captured screenshot of tab ${tab.id}`);
+      // viewport is in CSS pixels, so a tap on the image can be mapped to a click position.
+      return { tabId: tab.id, url: tab.url, title: tab.title, dataUrl, viewport: { width: tab.width, height: tab.height } };
     }
 
     case 'detach': {

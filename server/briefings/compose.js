@@ -50,7 +50,7 @@ export function buildBriefingPrompt({ material, profile = {}, feedback = [], now
   const dismissed = feedback.filter((f) => f.action === 'dismiss').slice(-25).map((f) => f.topic || f.title);
   return `You are the editor of a personal news briefing${profile.name ? ` for ${profile.name}` : ''}.
 Today is ${now.toDateString()}, ${now.toTimeString().slice(0, 5)}.
-${profile.interests ? `Their interests: ${profile.interests}\n` : ''}${saved.length ? `They liked: ${[...new Set(saved)].join('; ')}\n` : ''}${dismissed.length ? `They were NOT interested in: ${[...new Set(dismissed)].join('; ')}\n` : ''}
+${profile.interests ? `Their interests: ${profile.interests}\n` : ''}${profile.topics?.length ? `Topics they follow: ${profile.topics.join(', ')}\n` : ''}${saved.length ? `They liked: ${[...new Set(saved)].join('; ')}\n` : ''}${dismissed.length ? `They were NOT interested in: ${[...new Set(dismissed)].join('; ')}\n` : ''}
 Below is everything NEW on the websites they follow since the last briefing. Each line has a reference like [S1.3].
 
 Your job:

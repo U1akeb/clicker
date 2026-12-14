@@ -70,6 +70,25 @@ class FakeApi extends ClickerApi {
   }
 
   @override
+  Future<({List<CatalogTopic> topics, List<String> selected})> fetchCatalog() async {
+    final c = fixture['catalog'] as Map<String, dynamic>;
+    return (
+      topics: (c['topics'] as List).map((t) {
+        return CatalogTopic(
+          id: t['id'] as String,
+          label: t['label'] as String,
+          emoji: t['emoji'] as String,
+          description: t['description'] as String,
+          sources: (t['sources'] as List)
+              .map((s) => CatalogSource(name: s['name'] as String, url: s['url'] as String, following: s['following'] == true))
+              .toList(),
+        );
+      }).toList(),
+      selected: (c['selectedTopics'] as List).cast<String>(),
+    );
+  }
+
+  @override
   Future<List<PcApp>> fetchApps() async => [
         PcApp(id: 'antigravity', label: 'Antigravity'),
         PcApp(id: 'chrome', label: 'Google Chrome'),
@@ -150,6 +169,24 @@ void main() {
     await tester.tap(find.byIcon(Icons.rss_feed_rounded));
     await tester.pump(const Duration(seconds: 1));
     await shot(tester, '6-sources');
+    await finish(tester);
+  });
+
+  testWidgets('topics', (tester) async {
+    await boot(tester);
+    await tester.tap(find.byIcon(Icons.auto_awesome_outlined));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byIcon(Icons.interests_rounded).first);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Movies & TV'));
+    await tester.tap(find.text('Sports'));
+    await shot(tester, '9-topics');
+    await tester.tap(find.textContaining('Next: choose sites'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1400));
+    await shot(tester, '10-topic-sources');
     await finish(tester);
   });
 

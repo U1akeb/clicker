@@ -1,5 +1,6 @@
 import { collectSources, fetchPreviewImage } from './collect.js';
 import { composeBriefing } from './compose.js';
+import { CATALOG } from './catalog.js';
 import {
   listSources,
   loadFeedback,
@@ -10,11 +11,16 @@ import {
   saveState
 } from './store.js';
 
+function topicLabels(ids = []) {
+  return ids.map((id) => CATALOG.find((t) => t.id === id)?.label).filter(Boolean);
+}
+
 export const DEFAULT_BRIEFING_CONFIG = {
   enabled: true,
   times: ['08:00', '20:00'],
   name: '',
   interests: '',
+  topics: [],
   ntfy: { server: 'https://ntfy.sh', topic: '' }
 };
 
@@ -93,7 +99,7 @@ export async function runBriefing({ config, callServer, deliver, fetchFn = fetch
       ? await composeBriefing({
           perSource,
           agent: settings.agent || config.agent,
-          profile: { name: settings.name, interests: settings.interests },
+          profile: { name: settings.name, interests: settings.interests, topics: topicLabels(settings.topics) },
           feedback: await loadFeedback(),
           spawnFn
         })

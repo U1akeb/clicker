@@ -263,6 +263,22 @@ class FeedSource {
       );
 }
 
+class CatalogSource {
+  CatalogSource({required this.name, required this.url, required this.following});
+  final String name;
+  final String url;
+  final bool following;
+}
+
+class CatalogTopic {
+  CatalogTopic({required this.id, required this.label, required this.emoji, required this.description, required this.sources});
+  final String id;
+  final String label;
+  final String emoji;
+  final String description;
+  final List<CatalogSource> sources;
+}
+
 class PcApp {
   PcApp({required this.id, required this.label});
   final String id;
@@ -422,15 +438,20 @@ class ClickerApi {
     return res['result'];
   }
 
-  Future<({String title, String url, Uint8List imageBytes})> fetchScreenshot() async {
-    final res = await _request('GET', '/api/screenshot');
+  Future<({String title, String url, Uint8List imageBytes, int viewportWidth, int viewportHeight})> fetchScreenshot({
+    bool live = false,
+  }) async {
+    final res = await _request('GET', live ? '/api/screenshot?format=jpeg&quality=60&quiet=1' : '/api/screenshot?format=jpeg&quality=80');
     final result = res['result'] as Map<String, dynamic>;
     final dataUrl = (result['dataUrl'] ?? '').toString();
-    final b64 = dataUrl.replaceFirst(RegExp(r'^data:image/png;base64,'), '');
+    final b64 = dataUrl.replaceFirst(RegExp(r'^data:image/\w+;base64,'), '');
+    final viewport = result['viewport'] as Map<String, dynamic>? ?? {};
     return (
       title: (result['title'] ?? '').toString(),
       url: (result['url'] ?? '').toString(),
       imageBytes: base64Decode(b64),
+      viewportWidth: _int(viewport['width']),
+      viewportHeight: _int(viewport['height']),
     );
   }
 
@@ -594,6 +615,30 @@ class ClickerApi {
 
   Future<void> removeSource(String id) async {
     await _request('DELETE', '/api/sources/${Uri.encodeComponent(id)}');
+  }
+
+  Future<({List<CatalogTopic> topics, List<String> selected})> fetchCatalog() async {
+    final res = await _request('GET', '/api/catalog');
+    final topics = (res['topics'] as List<dynamic>? ?? []).whereType<Map<String, dynamic>>().map((t) {
+      return CatalogTopic(
+        id: _str(t['id']),
+        label: _str(t['label']),
+        emoji: _str(t['emoji']),
+        description: _str(t['description']),
+        sources: (t['sources'] as List<dynamic>? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .map((s) => CatalogSource(name: _str(s['name']), url: _str(s['url']), following: s['following'] == true))
+            .toList(),
+      );
+    }).toList();
+    final selected = (res['selectedTopics'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
+    return (topics: topics, selected: selected);
+  }
+
+  Future<({List<String> added, List<String> removed})> applyCatalog(List<String> topics, List<String> sources) async {
+    final res = await _request('POST', '/api/catalog', body: {'topics': topics, 'sources': sources});
+    List<String> names(dynamic v) => (v as List<dynamic>? ?? []).map((e) => e.toString()).toList();
+    return (added: names(res['added']), removed: names(res['removed']));
   }
 
   Future<List<PcApp>> fetchApps() async {

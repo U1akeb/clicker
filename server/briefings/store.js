@@ -35,7 +35,7 @@ export async function listSources() {
   return readJson('sources.json', []);
 }
 
-export async function addSource({ url, name, focus = '', mode = 'auto' }) {
+export async function addSource({ url, name, focus = '', mode = 'auto', topic = '' }) {
   let parsed;
   try {
     parsed = new URL(url);
@@ -52,6 +52,7 @@ export async function addSource({ url, name, focus = '', mode = 'auto' }) {
     url: parsed.href,
     focus,
     mode,
+    topic,
     enabled: true,
     addedAt: new Date().toISOString()
   };

@@ -24,6 +24,14 @@ class _ControlScreenState extends State<ControlScreen> {
   String _shotTitle = '';
   bool _shotLoading = false;
   bool _live = false;
+  bool _touch = false;
+  int _imgW = 0;
+  int _imgH = 0;
+  int _vpW = 0;
+  int _vpH = 0;
+  Offset? _tapMark;
+  double _dragDy = 0;
+  final _typeCtrl = TextEditingController();
   Timer? _liveTimer;
   List<PcApp> _apps = [];
   List<Map<String, dynamic>> _tabs = [];
@@ -40,13 +48,14 @@ class _ControlScreenState extends State<ControlScreen> {
   void dispose() {
     widget.isActive.removeListener(_onActiveChanged);
     _liveTimer?.cancel();
+    _typeCtrl.dispose();
     super.dispose();
   }
 
   void _onActiveChanged() {
     if (widget.isActive.value) {
       _loadLists();
-      if (_shot == null) _refreshShot();
+      _refreshShot();
     } else {
       _setLive(false);
     }
@@ -75,13 +84,19 @@ class _ControlScreenState extends State<ControlScreen> {
     if (_shotLoading || !widget.api.isConfigured) return;
     setState(() => _shotLoading = true);
     try {
-      final shot = await widget.api.fetchScreenshot();
+      final shot = await widget.api.fetchScreenshot(live: _live);
+      final decoded = await decodeImageFromList(shot.imageBytes);
       if (!mounted) return;
       setState(() {
         _shot = shot.imageBytes;
         _shotTitle = shot.title;
+        _imgW = decoded.width;
+        _imgH = decoded.height;
+        _vpW = shot.viewportWidth;
+        _vpH = shot.viewportHeight;
         _error = null;
       });
+      decoded.dispose();
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = errorText(e));
@@ -96,9 +111,63 @@ class _ControlScreenState extends State<ControlScreen> {
     if (mounted) setState(() => _live = on);
     if (on) {
       _refreshShot();
-      _liveTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) => _refreshShot());
+      _liveTimer = Timer.periodic(const Duration(milliseconds: 1500), (_) => _refreshShot());
+    } else if (_touch && mounted) {
+      setState(() => _touch = false);
     }
   }
+
+  void _setTouch(bool on) {
+    setState(() => _touch = on);
+    if (on && !_live) _setLive(true);
+  }
+
+  /// Maps a point on the phone image to CSS pixels in the Chrome tab.
+  Offset _toPage(Offset local, Size box) {
+    final w = _vpW > 0 ? _vpW : _imgW;
+    final h = _vpH > 0 ? _vpH : _imgH;
+    return Offset(local.dx / box.width * w, local.dy / box.height * h);
+  }
+
+  Future<void> _pageAction(String action, Map<String, dynamic> params, {Offset? mark}) async {
+    HapticFeedback.lightImpact();
+    if (mark != null) setState(() => _tapMark = mark);
+    try {
+      await widget.api.runCommand(action, params);
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    } finally {
+      Future<void>.delayed(const Duration(milliseconds: 500), () {
+        if (mounted) setState(() => _tapMark = null);
+      });
+      Future<void>.delayed(const Duration(milliseconds: 350), _refreshShot);
+    }
+  }
+
+  void _clickAt(Offset local, Size box, {bool right = false}) {
+    final p = _toPage(local, box);
+    _pageAction('click', {
+      'target': {'x': p.dx.round(), 'y': p.dy.round()},
+      'speedMs': 90,
+      'right': right,
+    }, mark: local);
+  }
+
+  void _scrollBy(double phoneDy, Size box) {
+    final h = _vpH > 0 ? _vpH : _imgH;
+    final deltaY = (-phoneDy / box.height * h * 1.4).round();
+    if (deltaY.abs() < 8) return;
+    _pageAction('scroll', {'deltaY': deltaY});
+  }
+
+  void _sendText({bool enter = false}) {
+    final text = _typeCtrl.text;
+    if (text.isEmpty && !enter) return;
+    _typeCtrl.clear();
+    _pageAction('type', {'text': text, 'enter': enter});
+  }
+
+  void _sendKey(String key) => _pageAction('key', {'key': key});
 
   Future<void> _launch(PcApp app) async {
     HapticFeedback.mediumImpact();
@@ -193,35 +262,84 @@ class _ControlScreenState extends State<ControlScreen> {
   }
 
   Widget _liveView() {
+    final ratio = (_imgW > 0 && _imgH > 0) ? _imgW / _imgH : 16 / 10;
     return GlassCard(
       padding: EdgeInsets.zero,
-      gradientBorder: _live,
-      glow: _live ? Neon.cyan : null,
+      gradientBorder: _live || _touch,
+      glow: _touch ? Neon.violet : (_live ? Neon.cyan : null),
       child: Column(
         children: [
           ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(21)),
             child: AspectRatio(
-              aspectRatio: 16 / 10,
-              child: GestureDetector(
-                onTap: _shot == null ? _refreshShot : _openFullscreen,
-                child: Container(
-                  color: Neon.bg,
-                  child: _shot == null
-                      ? Center(
-                          child: _shotLoading
-                              ? const CircularProgressIndicator()
-                              : Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(Icons.screenshot_monitor_rounded, color: Neon.textMuted, size: 34),
-                                    const SizedBox(height: 8),
-                                    Text('Tap to see your browser', style: Theme.of(context).textTheme.bodySmall),
-                                  ],
+              aspectRatio: ratio,
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final box = Size(c.maxWidth, c.maxHeight);
+                  return GestureDetector(
+                    onTapUp: (d) {
+                      if (_shot == null) {
+                        _refreshShot();
+                      } else if (_touch) {
+                        _clickAt(d.localPosition, box);
+                      } else {
+                        _openFullscreen();
+                      }
+                    },
+                    onLongPressStart: _touch ? (d) => _clickAt(d.localPosition, box, right: true) : null,
+                    onVerticalDragStart: _touch ? (_) => _dragDy = 0 : null,
+                    onVerticalDragUpdate: _touch ? (d) => _dragDy += d.delta.dy : null,
+                    onVerticalDragEnd: _touch ? (_) => _scrollBy(_dragDy, box) : null,
+                    child: Container(
+                      color: Neon.bg,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (_shot == null)
+                            Center(
+                              child: _shotLoading
+                                  ? const CircularProgressIndicator()
+                                  : Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.screenshot_monitor_rounded, color: Neon.textMuted, size: 34),
+                                        const SizedBox(height: 8),
+                                        Text('Tap to see your browser', style: Theme.of(context).textTheme.bodySmall),
+                                      ],
+                                    ),
+                            )
+                          else
+                            Image.memory(_shot!, fit: BoxFit.fill, gaplessPlayback: true),
+                          if (_tapMark != null)
+                            Positioned(
+                              left: _tapMark!.dx - 22,
+                              top: _tapMark!.dy - 22,
+                              child: IgnorePointer(
+                                child: TweenAnimationBuilder<double>(
+                                  tween: Tween(begin: 0.4, end: 1),
+                                  duration: const Duration(milliseconds: 380),
+                                  builder: (context, t, _) => Opacity(
+                                    opacity: 1 - (t - 0.4),
+                                    child: Container(
+                                      width: 44,
+                                      height: 44,
+                                      transform: Matrix4.diagonal3Values(t, t, 1),
+                                      transformAlignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: Neon.cyan, width: 3),
+                                        boxShadow: Neon.glow(Neon.cyan, strength: 0.8, blur: 16),
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                        )
-                      : Image.memory(_shot!, fit: BoxFit.contain, gaplessPlayback: true),
-                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -232,30 +350,91 @@ class _ControlScreenState extends State<ControlScreen> {
                 if (_live) const PulseDot(color: Neon.pink, size: 7),
                 Expanded(
                   child: Text(
-                    _live ? 'LIVE · $_shotTitle' : (_shotTitle.isEmpty ? 'Active Chrome tab' : _shotTitle),
+                    _touch ? 'Tap = click · hold = right-click · swipe = scroll' : (_shotTitle.isEmpty ? 'Active Chrome tab' : _shotTitle),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: _live ? Neon.text : Neon.textMuted),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: _touch ? Neon.violet : Neon.textMuted),
                   ),
                 ),
                 IconButton(
                   tooltip: 'Refresh',
                   onPressed: _shotLoading ? null : _refreshShot,
-                  icon: _shotLoading
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.refresh_rounded),
+                  icon: const Icon(Icons.refresh_rounded),
                 ),
                 FilterChip(
                   label: const Text('Live'),
                   selected: _live,
                   showCheckmark: false,
-                  avatar: Icon(_live ? Icons.stop_circle_outlined : Icons.play_circle_outline_rounded, size: 18, color: _live ? Neon.pink : Neon.cyan),
                   onSelected: (v) {
                     HapticFeedback.selectionClick();
                     _setLive(v);
                   },
                 ),
+                const SizedBox(width: 6),
+                FilterChip(
+                  label: const Text('Touch'),
+                  selected: _touch,
+                  showCheckmark: false,
+                  selectedColor: Neon.violet.withValues(alpha: 0.25),
+                  side: BorderSide(color: _touch ? Neon.violet : Neon.border),
+                  onSelected: (v) {
+                    HapticFeedback.selectionClick();
+                    _setTouch(v);
+                  },
+                ),
               ],
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
+            child: _touch ? _keyboardBar() : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _keyboardBar() {
+    const keys = [('Enter', 'Enter'), ('⌫', 'Backspace'), ('Tab', 'Tab'), ('Esc', 'Escape'), ('↑', 'ArrowUp'), ('↓', 'ArrowDown')];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _typeCtrl,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _sendText(),
+                  decoration: const InputDecoration(
+                    hintText: 'Type into the page…',
+                    isDense: true,
+                    prefixIcon: Icon(Icons.keyboard_rounded, size: 20),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                style: IconButton.styleFrom(backgroundColor: Neon.violet, foregroundColor: Neon.bg),
+                onPressed: _sendText,
+                icon: const Icon(Icons.send_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 36,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: keys.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 6),
+              itemBuilder: (context, i) => ActionChip(
+                label: Text(keys[i].$1),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _sendKey(keys[i].$2),
+              ),
             ),
           ),
         ],

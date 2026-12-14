@@ -15,7 +15,8 @@ import {
   resolveApprovalMessage,
   updateChatMessage
 } from './chat-store.js';
-import { ensureAuthToken, loadConfig, verifyBearerToken, verifyToken } from './config.js';
+import { ensureAuthToken, loadConfig, saveConfig, verifyBearerToken, verifyToken } from './config.js';
+import { CATALOG } from './briefings/catalog.js';
 import { describeAgent, enqueueAgentTurn, runAgentTurn } from './agents.js';
 import { ALLOWED_APPS, launchAllowedApp } from './launcher.js';
 import {
@@ -253,6 +254,54 @@ async function runSlashCommand(text) {
   }
 }
 
+async function handleCatalog(req, res) {
+  const cfg = await loadConfig();
+  const settings = briefingSettings(cfg);
+  if (req.method === 'GET') {
+    const following = new Set((await listSources()).map((s) => s.url));
+    sendJson(res, 200, {
+      ok: true,
+      selectedTopics: settings.topics,
+      topics: CATALOG.map((t) => ({
+        ...t,
+        sources: t.sources.map((s) => ({ ...s, following: following.has(new URL(s.url).href) }))
+      }))
+    });
+    return;
+  }
+  if (req.method === 'POST') {
+    const body = await readJsonBody(req);
+    const topics = (Array.isArray(body.topics) ? body.topics : []).filter((id) => CATALOG.some((t) => t.id === id));
+    const wanted = new Set(Array.isArray(body.sources) ? body.sources : []);
+    const existing = await listSources();
+    const existingUrls = new Set(existing.map((s) => s.url));
+    const added = [];
+    for (const topic of CATALOG) {
+      for (const src of topic.sources) {
+        const href = new URL(src.url).href;
+        if (!wanted.has(src.url) || existingUrls.has(href)) continue;
+        added.push(await addSource({ url: src.url, name: src.name, topic: topic.id }));
+        existingUrls.add(href);
+      }
+    }
+    // Catalog sources the user unticked are removed; sources they added by hand are kept.
+    const catalogUrls = new Set(CATALOG.flatMap((t) => t.sources.map((s) => new URL(s.url).href)));
+    const wantedHrefs = new Set([...wanted].map((u) => { try { return new URL(u).href; } catch { return u; } }));
+    const removed = [];
+    for (const src of existing) {
+      if (catalogUrls.has(src.url) && !wantedHrefs.has(src.url)) {
+        await removeSource(src.id);
+        removed.push(src.name);
+      }
+    }
+    cfg.briefings = { ...(cfg.briefings || {}), topics };
+    await saveConfig(cfg);
+    sendJson(res, 200, { ok: true, added: added.map((s) => s.name), removed, topics });
+    return;
+  }
+  sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+}
+
 async function handleBriefingRoutes(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // ['api', 'briefings', ...]
   if (parts[1] === 'sources') {
@@ -333,7 +382,12 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'GET' && url.pathname === '/api/screenshot') {
     try {
-      const result = await dispatchToExtension('screenshot', {});
+      const format = url.searchParams.get('format') === 'jpeg' ? 'jpeg' : 'png';
+      const result = await dispatchToExtension('screenshot', {
+        format,
+        quality: Number(url.searchParams.get('quality')) || undefined,
+        quiet: url.searchParams.get('quiet') === '1'
+      });
       sendJson(res, 200, { ok: true, result });
     } catch (err) {
       const status = err.message.includes('not connected') ? 503 : 500;
@@ -564,6 +618,15 @@ const server = http.createServer(async (req, res) => {
       ok: true,
       apps: Object.entries(ALLOWED_APPS).map(([id, app]) => ({ id, label: app.label }))
     });
+    return;
+  }
+
+  if (url.pathname === '/api/catalog') {
+    try {
+      await handleCatalog(req, res);
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err.message });
+    }
     return;
   }
 

@@ -190,16 +190,39 @@ export function itemKey(item) {
  * Collects every enabled source and keeps only items not reported before.
  * Returns { perSource: [{ source, newItems, via, error }], seen }.
  */
+const MAX_PARALLEL = 6;
+
+async function mapLimited(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+async function collectOne(source, fetchFn, callServer) {
+  if (source.mode === 'browser') return collectViaBrowser(source, callServer);
+  try {
+    return await collectViaFetch(source, fetchFn);
+  } catch (err) {
+    if (/HTTP 4\d\d/.test(err.message)) throw err;
+    await new Promise((r) => setTimeout(r, 1500));
+    return collectViaFetch(source, fetchFn);
+  }
+}
+
 export async function collectSources(sources, seen, { fetchFn = fetch, callServer } = {}) {
-  const results = await Promise.all(
-    sources
-      .filter((s) => s.enabled !== false)
-      .map(async (source) => {
+  const results = await mapLimited(
+    sources.filter((s) => s.enabled !== false),
+    MAX_PARALLEL,
+    async (source) => {
         try {
-          const collected =
-            source.mode === 'browser'
-              ? await collectViaBrowser(source, callServer)
-              : await collectViaFetch(source, fetchFn);
+          const collected = await collectOne(source, fetchFn, callServer);
           const known = new Set(seen[source.id] || []);
           const firstRun = !seen[source.id];
           let fresh = collected.items.filter((item) => !known.has(itemKey(item)));
@@ -207,9 +230,10 @@ export async function collectSources(sources, seen, { fetchFn = fetch, callServe
           seen[source.id] = [...(seen[source.id] || []), ...collected.items.map(itemKey)];
           return { source, newItems: fresh, via: collected.via, excerpt: collected.excerpt || '' };
         } catch (err) {
-          return { source, newItems: [], via: 'error', error: err.message || String(err) };
+          const detail = err.cause?.code || err.cause?.message;
+          return { source, newItems: [], via: 'error', error: detail ? `${err.message} (${detail})` : err.message || String(err) };
         }
-      })
+    }
   );
   return { perSource: results, seen };
 }

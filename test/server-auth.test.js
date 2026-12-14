@@ -143,3 +143,28 @@ test('slash commands reply even when Chrome is disconnected', async (t) => {
   const data = await res.json();
   assert.match(data.reply.text, /not connected/);
 });
+
+test('topic catalog: pick topics + sources, untick removes only catalog sources', async (t) => {
+  const srv = await startServer();
+  t.after(() => srv.stop());
+  const api = (method, path, body) =>
+    fetch(`${srv.base}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined
+    }).then((r) => r.json());
+
+  const catalog = await api('GET', '/api/catalog');
+  const movies = catalog.topics.find((x) => x.id === 'movies');
+  assert.ok(movies.sources.length >= 3);
+
+  await api('POST', '/api/sources', { url: 'https://my-own-site.example/feed' });
+  const applied = await api('POST', '/api/catalog', { topics: ['movies'], sources: [movies.sources[0].url, movies.sources[1].url] });
+  assert.equal(applied.added.length, 2);
+
+  await api('POST', '/api/catalog', { topics: ['movies'], sources: [movies.sources[0].url] });
+  const { sources } = await api('GET', '/api/sources');
+  assert.deepEqual(sources.map((s) => s.name).sort(), [movies.sources[0].name, 'my-own-site.example'].sort());
+  const after = await api('GET', '/api/catalog');
+  assert.deepEqual(after.selectedTopics, ['movies']);
+});

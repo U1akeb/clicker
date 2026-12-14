@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api/clicker_api.dart';
 import '../theme.dart';
 import '../widgets/neon.dart';
+import 'topics_screen.dart';
 
 typedef AskAgent = void Function(String prompt);
 
@@ -252,6 +253,11 @@ class _BriefingsScreenState extends State<BriefingsScreen> {
             ),
           ),
           IconButton(
+            tooltip: 'Your interests',
+            onPressed: _openTopics,
+            icon: const Icon(Icons.interests_rounded),
+          ),
+          IconButton(
             tooltip: 'Past briefings',
             onPressed: _info == null ? null : _showHistory,
             icon: const Icon(Icons.history_rounded),
@@ -289,7 +295,7 @@ class _BriefingsScreenState extends State<BriefingsScreen> {
           ? 'Add the websites you want to follow, then Clicker reads them for you twice a day.'
           : 'Clicker will read your $_sourceCount sources and pick out what matters.',
       action: _sourceCount == 0
-          ? NeonButton(label: 'Add sources', icon: Icons.add_rounded, onPressed: _showSources)
+          ? NeonButton(label: 'Pick your interests', icon: Icons.interests_rounded, onPressed: _openTopics)
           : NeonButton(label: 'Brief me now', icon: Icons.bolt_rounded, loading: _running, onPressed: _runNow),
     );
   }
@@ -472,6 +478,13 @@ class _BriefingsScreenState extends State<BriefingsScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _openTopics() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => TopicsScreen(api: widget.api)),
+    );
+    if (saved == true) _load();
   }
 
   void _showSources() {
@@ -982,9 +995,22 @@ class _SourcesSheetState extends State<SourcesSheet> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
             child: Text('Clicker reads these for you and only reports what\'s new and important. Swipe left to remove.',
                 style: Theme.of(context).textTheme.bodySmall),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final saved = await Navigator.of(context).push<bool>(
+                  MaterialPageRoute(builder: (_) => TopicsScreen(api: widget.api)),
+                );
+                if (saved == true) _load();
+              },
+              icon: const Icon(Icons.interests_rounded, size: 20),
+              label: const Text('Browse by topic (AI, movies, sports…)'),
+            ),
           ),
           if (_error != null) Text(_error!, style: const TextStyle(color: Neon.pink)),
           if (_sources == null && _error == null) ...[
