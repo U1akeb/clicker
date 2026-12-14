@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/magic.css">
   <link rel="stylesheet" href="/sections.css">
+  <link rel="stylesheet" href="/features.css">
 </head>
 <body>
   <div class="bg-glow"><div class="aurora"></div><div class="aurora b"></div></div>
@@ -195,35 +196,22 @@
         <div class="bento">
           <div class="card wide reveal feat">
             <h3>AI Briefing</h3>
-            <p>Your AI reads everything new on the sites you love and tells you what matters, and why.</p>
-            <div class="zoom-stage">
-              <div class="zoom-phone"><div class="zoom-screen" style="--img:url(/img/zoom-story.webp)"></div><div class="zoom-focus"></div></div>
-              <svg class="zoom-link" aria-hidden="true"><path/></svg>
-              <div class="zoom-lens" aria-hidden="true"></div>
-              <div class="zoom-note"><span class="zoom-ai"><i></i>AI</span><p class="zoom-text"></p></div>
+            <p>Hundreds of articles go in. Only what matters to you comes out, with the reason why.</p>
+            <div class="distill">
+              <div class="ds-stat read"><b class="ds-read">0</b><span>articles read</span></div>
+              <div class="ds-stat kept"><b class="ds-kept">0</b><span>worth your time</span></div>
+              <div class="ds-stream"></div>
+              <div class="ds-core" title="Your AI"><i></i><i></i><i></i><b>AI</b></div>
+              <div class="ds-out"><div class="ds-slot"></div><div class="ds-slot"></div><div class="ds-slot"></div></div>
             </div>
           </div>
           <div class="card wide reveal feat">
             <h3>Give your agent a task</h3>
-            <p>Ask from your phone. Your agent does it on your real PC, with your logins, and reports back.</p>
-            <div class="task-stage">
-              <div class="task-phone">
-                <div class="task-chat">
-                  <div class="tc-msg me"></div>
-                  <div class="tc-msg ai"><b>✈ €89</b> TAP · 14 Mar · 07:40<br><span>Cheapest of 23 flights. It's open on your PC, ready to book.</span></div>
-                </div>
-                <div class="tc-input"><span class="tc-typed"></span><i class="tc-caret"></i><b class="tc-send">➤</b></div>
-              </div>
-              <div class="task-mind">
-                <div class="tm-head"><i class="tm-orb"></i><span>Agent working on your PC</span></div>
-                <ol class="tm-steps">
-                  <li><i></i>Opening Chrome</li>
-                  <li><i></i>Searching 3 airline sites</li>
-                  <li><i></i>Comparing 23 flights</li>
-                  <li><i></i>Found the best one: €89</li>
-                </ol>
-                <div class="tm-browser"><div class="tm-bar"><i></i><i></i><i></i><span>skyfinder.com</span></div><div class="tm-rows"><b></b><b></b><b></b><b></b></div></div>
-              </div>
+            <p>Ask from your phone. Watch your agent plan it, do it on your real PC, and bring back the answer.</p>
+            <div class="mission">
+              <div class="ms-prompt"><span class="ms-from"></span><span class="ms-typed"></span><i class="ms-caret"></i><b class="ms-send">➤</b></div>
+              <div class="ms-graph"><svg aria-hidden="true"></svg><div class="ms-result"></div></div>
+              <div class="ms-picks"></div>
             </div>
           </div>
           <div class="card reveal">
@@ -493,5 +481,6 @@
   <script src="/neural.js" defer></script>
   <script src="/sections.js" defer></script>
   <script src="/matrix.js" defer></script>
+  <script src="/features.js" defer></script>
 </body>
 </html>

@@ -57,7 +57,7 @@ if (finePointer && !reduced) {
     my = e.clientY;
     document.body.classList.add('has-cursor');
     dot.style.transform = `translate(${mx}px, ${my}px)`;
-    document.body.classList.toggle('cursor-hover', !!e.target.closest('a, button, .timeline li, .layer-item, .topics span, .mode-btn, .ph-live, .radar-token, .rc-gestures span'));
+    document.body.classList.toggle('cursor-hover', !!e.target.closest('a, button, .timeline li, .layer-item, .topics span, .mode-btn, .ph-live, .radar-token, .rc-gestures span, .ms-pick, .ds-core'));
   });
   document.addEventListener('mouseleave', () => document.body.classList.remove('has-cursor'));
   (function follow() {
