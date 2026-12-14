@@ -281,6 +281,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ],
+          const SectionHeader('Notifications'),
+          _AlertsCard(api: widget.api),
           const SectionHeader('App'),
           GlassCard(
             child: Column(
@@ -347,6 +349,146 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 8),
           Center(child: Text('Pocket PC', style: Theme.of(context).textTheme.titleMedium)),
           Center(child: Text('Your PC, your browser, your AI.', style: Theme.of(context).textTheme.bodySmall)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Turns phone notifications for briefings and approvals on or off, and checks Android lets them through.
+class _AlertsCard extends StatefulWidget {
+  const _AlertsCard({required this.api});
+
+  final ClickerApi api;
+
+  @override
+  State<_AlertsCard> createState() => _AlertsCardState();
+}
+
+class _AlertsCardState extends State<_AlertsCard> with WidgetsBindingObserver {
+  bool _on = true;
+  bool _allowed = true;
+  bool _battery = true;
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Coming back from Android's settings: show the new state.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final on = (await NativeBridge.getPref('alertsEnabled') ?? '1') == '1';
+    final allowed = await NativeBridge.notificationsAllowed();
+    final battery = await NativeBridge.batteryUnrestricted();
+    if (mounted) {
+      setState(() {
+        _on = on;
+        _allowed = allowed;
+        _battery = battery;
+      });
+    }
+  }
+
+  Future<void> _toggle(bool on) async {
+    HapticFeedback.selectionClick();
+    setState(() => _on = on);
+    await NativeBridge.setPref('alertsEnabled', on ? '1' : '0');
+    if (on) {
+      if (widget.api.alertsTopic.isEmpty && widget.api.isConfigured) {
+        try {
+          await widget.api.fetchOverview();
+        } catch (_) {}
+      }
+      await NativeBridge.requestNotifications();
+      await NativeBridge.startAlerts();
+    } else {
+      await NativeBridge.stopAlerts();
+    }
+    _refresh();
+  }
+
+  Future<void> _test() async {
+    setState(() => _sending = true);
+    try {
+      await widget.api.sendTestAlert();
+      if (mounted) toast(context, 'Sent. It should pop up in a few seconds.');
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).textTheme.bodySmall;
+    Widget warning(String text, String action, VoidCallback onTap) => Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+            decoration: BoxDecoration(
+              color: Neon.amber.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Neon.amber.withValues(alpha: 0.4)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.warning_amber_rounded, color: Neon.amber, size: 19),
+                const SizedBox(width: 10),
+                Expanded(child: Text(text, style: const TextStyle(fontSize: 12.5, height: 1.35))),
+                TextButton(onPressed: onTap, child: Text(action)),
+              ],
+            ),
+          ),
+        );
+    return GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.notifications_active_rounded, color: Neon.cyan),
+              const SizedBox(width: 10),
+              Expanded(child: Text('Alerts on this phone', style: Theme.of(context).textTheme.titleMedium)),
+              Switch(value: _on, onChanged: _toggle),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Get a notification when a briefing is ready, and when your agent needs your OK. You can approve or reject right from the notification. Alerts are encrypted with your key.',
+            style: muted,
+          ),
+          if (_on && !_allowed)
+            warning('Notifications are blocked for Pocket PC.', 'Allow', () async {
+              await NativeBridge.requestNotifications();
+              _refresh();
+            }),
+          if (_on && _allowed && !_battery)
+            warning('Your phone may pause Pocket PC to save battery, and alerts can arrive late.', 'Fix', NativeBridge.requestBatteryUnrestricted),
+          if (_on) ...[
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: _sending || !widget.api.isConfigured ? null : _test,
+              icon: _sending
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.notification_add_rounded),
+              label: const Text('Send a test alert'),
+            ),
+          ],
         ],
       ),
     );

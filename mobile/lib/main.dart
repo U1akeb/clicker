@@ -54,6 +54,16 @@ class ClickerHomeShell extends StatefulWidget {
   State<ClickerHomeShell> createState() => _ClickerHomeShellState();
 }
 
+/// Starts the background alert listener when the user has it on (the default) and the PC's channel is known.
+Future<void> startAlertsIfEnabled() async {
+  final enabled = (await NativeBridge.getPref('alertsEnabled') ?? '1') == '1';
+  final topic = await NativeBridge.getPref('alerts') ?? '';
+  if (enabled && topic.isNotEmpty) {
+    if (!await NativeBridge.notificationsAllowed()) await NativeBridge.requestNotifications();
+    await NativeBridge.startAlerts();
+  }
+}
+
 class _ClickerHomeShellState extends State<ClickerHomeShell> with WidgetsBindingObserver {
   late final ClickerApi _api = widget.api ?? ClickerApi(baseUrl: '');
   late final UpdateService _updates = UpdateService(_api);
@@ -178,16 +188,36 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> with WidgetsBinding
       _api.bearerToken = cfg.bearerToken;
       _api.beaconTopic = await NativeBridge.getPref('beacon') ?? '';
       _api.onBeaconLearned = (topic) => NativeBridge.setPref('beacon', topic);
+      _api.alertsTopic = await NativeBridge.getPref('alerts') ?? '';
+      _api.onAlertsLearned = (topic) async {
+        // A new PC (or first contact): start fresh on its channel.
+        await NativeBridge.setPref('alerts', topic);
+        await NativeBridge.setPref('alertsSince', (DateTime.now().millisecondsSinceEpoch ~/ 1000).toString());
+        await NativeBridge.stopAlerts();
+        await startAlertsIfEnabled();
+      };
+      startAlertsIfEnabled();
       _api.onAddressChanged = (url) {
         NativeBridge.saveConfig(url, _api.bearerToken);
         if (mounted) toast(context, 'Found your PC at its new address ✨');
       };
-      NativeBridge.listenForLinks(_applyPairingLink);
+      NativeBridge.listenForLinks(_onLink);
       final link = await NativeBridge.getInitialLink();
-      if (link != null) await _applyPairingLink(link, notify: false);
+      if (link != null) await _onLink(link, notify: false);
     }
     if (mounted) setState(() => _ready = true);
     if (widget.api == null) Future<void>.delayed(const Duration(seconds: 3), _autoCheck);
+  }
+
+  /// clicker://open/TAB comes from tapping a notification; clicker://pair/… from a pairing QR code.
+  Future<void> _onLink(String link, {bool notify = true}) async {
+    final uri = Uri.tryParse(link);
+    if (uri != null && uri.scheme == 'clicker' && uri.host == 'open') {
+      final target = uri.pathSegments.isEmpty ? 'home' : uri.pathSegments.first;
+      _goTo(const {'home': 0, 'briefings': 1, 'agent': 2, 'control': 3}[target] ?? 0);
+      return;
+    }
+    await _applyPairingLink(link, notify: notify);
   }
 
   Future<void> _applyPairingLink(String link, {bool notify = true}) async {

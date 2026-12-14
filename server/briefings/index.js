@@ -1,6 +1,7 @@
 import { collectSources, fetchPreviewImage } from './collect.js';
 import { composeBriefing } from './compose.js';
 import { CATALOG } from './catalog.js';
+import { notifyPhone } from '../notify.js';
 import {
   listSources,
   loadFeedback,
@@ -48,21 +49,15 @@ async function addPreviewImages(stories, fetchFn) {
   );
 }
 
-export async function sendNtfy(settings, briefing, fetchFn = fetch) {
-  const { server, topic } = settings.ntfy;
-  if (!topic) return false;
+export async function notifyBriefing(briefing, notify = notifyPhone) {
   const must = briefing.stories.filter((s) => s.importance === 'must').length;
-  const res = await fetchFn(`${server.replace(/\/+$/, '')}/${encodeURIComponent(topic)}`, {
-    method: 'POST',
-    headers: {
-      Title: `📰 ${briefing.headline}`.slice(0, 200),
-      Tags: must ? 'rotating_light' : 'newspaper',
-      Priority: must ? '4' : '3'
-    },
-    body: `${briefing.stories.length} stories${must ? ` · ${must} must-know` : ''}. ${briefing.overview}`.slice(0, 1000),
-    signal: AbortSignal.timeout(10000)
+  return notify({
+    kind: 'briefing',
+    id: briefing.id,
+    title: briefing.headline,
+    body: `${briefing.stories.length} stories${must ? `, ${must} must-know` : ''}. ${briefing.overview}`,
+    priority: must ? 4 : 3
   });
-  return res.ok;
 }
 
 export function formatBriefingForChat(briefing) {
@@ -129,7 +124,7 @@ export async function runBriefing({ config, callServer, deliver, fetchFn = fetch
     await saveState(state);
 
     if (briefing.stories.length) {
-      await sendNtfy(settings, briefing, fetchFn).catch(() => false);
+      await notifyBriefing(briefing).catch(() => false);
       await deliver?.(briefing);
     }
     lastError = null;

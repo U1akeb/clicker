@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/clicker_api.dart';
+import '../native_bridge.dart';
 import '../theme.dart';
 import '../widgets/neon.dart';
 
@@ -288,6 +289,11 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _approve(String id, bool approved) async {
+    // Answered here, so the notification for it is no longer needed.
+    NativeBridge.cancelAlert(id);
+    for (final m in _messages) {
+      if (m.id == id && m.approval != null) NativeBridge.cancelAlert(m.approval!.id);
+    }
     try {
       await widget.api.resolveApproval(id, approved);
       await _refreshChat();

@@ -359,6 +359,10 @@ class ClickerApi {
   /// Private ntfy topic where the PC publishes its current address (it changes when the tunnel restarts).
   String beaconTopic = '';
 
+  /// Private topic where the PC sends encrypted alerts (briefings, approvals) for this phone.
+  String alertsTopic = '';
+  void Function(String topic)? onAlertsLearned;
+
   /// Called when the app finds the PC at a new address, or learns its beacon topic, so they can be saved.
   void Function(String url)? onAddressChanged;
   void Function(String topic)? onBeaconLearned;
@@ -509,6 +513,8 @@ class ClickerApi {
     });
     return (res['conversationId'] ?? '').toString();
   }
+
+  Future<void> sendTestAlert() => _request('POST', '/api/notify/test');
 
   Future<void> resolveApproval(String id, bool approved) async {
     await _request('POST', '/api/chat/approve', body: {'id': id, 'approved': approved});
@@ -682,6 +688,11 @@ class ClickerApi {
     if (beacon.isNotEmpty && beacon != beaconTopic) {
       beaconTopic = beacon;
       onBeaconLearned?.call(beacon);
+    }
+    final alerts = (res['alerts'] ?? '').toString();
+    if (alerts.isNotEmpty && alerts != alertsTopic) {
+      alertsTopic = alerts;
+      onAlertsLearned?.call(alerts);
     }
     return Overview.fromJson(res);
   }

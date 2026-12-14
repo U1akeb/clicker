@@ -1,15 +1,68 @@
-import { loadConfig } from './config.js';
+import crypto from 'node:crypto';
+import { ensureAuthToken, loadConfig, saveConfig } from './config.js';
 
-/** Sends a push notification to the phone through the user's private ntfy topic (if they set one up). */
-export async function notifyPhone({ title, body = '', priority = 3, tags = '' }, fetchFn = fetch) {
+// Phone notifications (new briefing, "your agent needs your OK").
+// The PC publishes to a private ntfy topic that the Pocket PC app listens to in the background.
+// Messages are encrypted with a key derived from the Pocket PC key, so the relay (ntfy.sh)
+// only ever sees scrambled data. The app decrypts them with the key it already has.
+
+const NTFY = 'https://ntfy.sh';
+const MAX_TEXT = 1500; // ntfy messages are limited to 4 KB
+
+export async function ensureAlertsTopic() {
   const config = await loadConfig();
-  const ntfy = { server: 'https://ntfy.sh', topic: '', ...(config.briefings?.ntfy || {}) };
-  if (!ntfy.topic) return false;
-  const res = await fetchFn(`${ntfy.server.replace(/\/+$/, '')}/${encodeURIComponent(ntfy.topic)}`, {
-    method: 'POST',
-    headers: { Title: String(title).slice(0, 200), Priority: String(priority), ...(tags ? { Tags: tags } : {}) },
-    body: String(body).slice(0, 1000),
-    signal: AbortSignal.timeout(10_000)
-  });
-  return res.ok;
+  if (config.server.alerts) return config.server.alerts;
+  config.server.alerts = `pocketpc-${crypto.randomBytes(12).toString('hex')}`;
+  await saveConfig(config);
+  return config.server.alerts;
+}
+
+export function alertKey(token) {
+  return crypto.createHash('sha256').update(`pocketpc-alerts\n${token}`).digest();
+}
+
+/** AES-256-GCM. Output: "pp1:" + base64(iv[12] | ciphertext | tag[16]). */
+export function encryptAlert(payload, token) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', alertKey(token), iv);
+  const data = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
+  return `pp1:${Buffer.concat([iv, data, cipher.getAuthTag()]).toString('base64')}`;
+}
+
+export function decryptAlert(message, token) {
+  const raw = Buffer.from(String(message).replace(/^pp1:/, ''), 'base64');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', alertKey(token), raw.subarray(0, 12));
+  decipher.setAuthTag(raw.subarray(raw.length - 16));
+  return JSON.parse(Buffer.concat([decipher.update(raw.subarray(12, raw.length - 16)), decipher.final()]).toString('utf8'));
+}
+
+/**
+ * Sends a notification to the phone.
+ * kind: "approval" (id = approval id, shows Approve/Reject buttons), "briefing" (id = briefing id) or "info".
+ */
+export async function notifyPhone({ kind = 'info', title, body = '', id = '', priority = 3 }, fetchFn = fetch) {
+  const [config, topic, token] = await Promise.all([loadConfig(), ensureAlertsTopic(), ensureAuthToken()]);
+  const payload = { kind, title: String(title).slice(0, 200), body: String(body).slice(0, MAX_TEXT), id: String(id), at: new Date().toISOString() };
+  const sends = [
+    fetchFn(`${NTFY}/${topic}`, {
+      method: 'POST',
+      headers: { Priority: String(priority) },
+      body: encryptAlert(payload, token),
+      signal: AbortSignal.timeout(10_000)
+    }).then((res) => res.ok)
+  ];
+  // Older setups that subscribed with the separate ntfy app keep getting plain alerts there.
+  const legacy = config.briefings?.ntfy;
+  if (legacy?.topic) {
+    sends.push(
+      fetchFn(`${(legacy.server || NTFY).replace(/\/+$/, '')}/${encodeURIComponent(legacy.topic)}`, {
+        method: 'POST',
+        headers: { Title: payload.title, Priority: String(priority) },
+        body: payload.body,
+        signal: AbortSignal.timeout(10_000)
+      }).then((res) => res.ok)
+    );
+  }
+  const results = await Promise.allSettled(sends);
+  return results.some((r) => r.status === 'fulfilled' && r.value);
 }

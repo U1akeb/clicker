@@ -89,6 +89,43 @@ class MainActivity : FlutterActivity() {
                         showNotification(call.argument<String>("title") ?: "Clicker", call.argument<String>("body") ?: "")
                         result.success(true)
                     }
+                    "startAlerts" -> {
+                        AlertService.start(this)
+                        result.success(true)
+                    }
+                    "stopAlerts" -> {
+                        AlertService.stop(this)
+                        result.success(true)
+                    }
+                    "cancelAlert" -> {
+                        val id = call.argument<String>("id") ?: ""
+                        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(Alerts.notificationId(id))
+                        result.success(true)
+                    }
+                    "notificationsAllowed" -> {
+                        result.success(androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled())
+                    }
+                    "requestNotifications" -> {
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 41)
+                        }
+                        result.success(true)
+                    }
+                    "batteryUnrestricted" -> {
+                        val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                        result.success(pm.isIgnoringBatteryOptimizations(packageName))
+                    }
+                    "requestBatteryUnrestricted" -> {
+                        try {
+                            startActivity(
+                                Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                                    .setData(android.net.Uri.parse("package:$packageName"))
+                            )
+                        } catch (_: Exception) {
+                            startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }
+                        result.success(true)
+                    }
                     "getInitialLink" -> {
                         result.success(pendingLink)
                         pendingLink = null

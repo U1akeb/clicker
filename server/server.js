@@ -16,7 +16,7 @@ import {
   resolveApprovalMessage,
   updateChatMessage
 } from './chat-store.js';
-import { notifyPhone } from './notify.js';
+import { ensureAlertsTopic, notifyPhone } from './notify.js';
 import { ensureAuthToken, loadConfig, saveConfig, verifyBearerToken, verifyToken } from './config.js';
 import { CATALOG } from './briefings/catalog.js';
 import { ensureBeaconTopic, startBeacon } from './beacon.js';
@@ -647,12 +647,24 @@ const server = http.createServer(async (req, res) => {
         imageBase64: body.imageBase64 || null
       });
       if (body.approval) {
-        notifyPhone({ title: 'Your agent needs your OK', body: body.approval.title || body.text || '', priority: 4, tags: 'raised_hand' }).catch(() => {});
+        notifyPhone({
+          kind: 'approval',
+          id: body.approval.id || msg.id,
+          title: 'Your agent needs your OK',
+          body: [body.approval.title, body.approval.details].filter(Boolean).join('\n') || body.text || '',
+          priority: 5
+        }).catch(() => {});
       }
       sendJson(res, 200, { ok: true, message: msg });
     } catch (err) {
       sendJson(res, 500, { ok: false, error: err.message });
     }
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/notify/test') {
+    const sent = await notifyPhone({ kind: 'info', title: 'Pocket PC alerts work', body: 'This is how briefings and approval requests will reach you.' }).catch(() => false);
+    sendJson(res, sent ? 200 : 502, sent ? { ok: true } : { ok: false, error: 'Could not reach the alert relay. Check the PC\'s internet connection.' });
     return;
   }
 
@@ -709,6 +721,7 @@ const server = http.createServer(async (req, res) => {
       agent: { type: cfg.agent.type, label: describeAgent(cfg.agent) },
       user: { name: settings.name || '' },
       beacon: await ensureBeaconTopic(),
+      alerts: await ensureAlertsTopic(),
       features: { desktop: true, terminal: Boolean(cfg.terminal?.enabled), screenShared: screenShare.active },
       briefings: {
         latest: latest || null,

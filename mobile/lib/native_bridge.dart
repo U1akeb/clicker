@@ -72,6 +72,23 @@ class NativeBridge {
     } catch (_) {}
   }
 
+  static Future<bool> _call(String method, [Map<String, dynamic>? args]) async {
+    try {
+      return await _channel.invokeMethod<bool>(method, args) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Background alerts (briefings, approvals) shown as phone notifications.
+  static Future<bool> startAlerts() => _call('startAlerts');
+  static Future<bool> stopAlerts() => _call('stopAlerts');
+  static Future<bool> cancelAlert(String id) => _call('cancelAlert', {'id': id});
+  static Future<bool> notificationsAllowed() => _call('notificationsAllowed');
+  static Future<bool> requestNotifications() => _call('requestNotifications');
+  static Future<bool> batteryUnrestricted() => _call('batteryUnrestricted');
+  static Future<bool> requestBatteryUnrestricted() => _call('requestBatteryUnrestricted');
+
   static Future<String> getCacheDir() async {
     final path = await _channel.invokeMethod<String>('getCacheDir');
     return path ?? '/data/local/tmp';

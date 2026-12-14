@@ -1,5 +1,4 @@
-Live screen fixed: it now shows your PC smoothly, even on slow connections
-Slide one finger to scroll; the page follows your finger
-Pinch with two fingers to zoom, slide with two fingers to look around
-Tap a text box on your PC and your phone keyboard opens and types into it
-Hold to right-click, hold then move to drag
+Notifications built in: get told when a briefing is ready
+When your agent needs your OK, approve or reject right from the notification
+Alerts are encrypted, so only your phone can read them
+Live screen: scroll with one finger, zoom with two, type into text boxes
