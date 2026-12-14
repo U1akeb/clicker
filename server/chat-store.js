@@ -1,43 +1,20 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { chatPath as defaultChatPath } from './config.js';
 
-const CONFIG_DIR = fileURLToPath(new URL('../config', import.meta.url));
-const AUTH_PATH = path.join(CONFIG_DIR, 'remote-auth.json');
-const CHAT_PATH = path.join(CONFIG_DIR, 'remote-chat.json');
+export { ensureAuthToken, verifyBearerToken } from './config.js';
+
 const MAX_MESSAGES = 200;
 const MAX_CONVERSATIONS = 50;
 
-export async function ensureAuthToken() {
-  if (process.env.CLICKER_AUTH_TOKEN) {
-    return process.env.CLICKER_AUTH_TOKEN.trim();
-  }
-  await fs.mkdir(CONFIG_DIR, { recursive: true });
-  try {
-    const raw = await fs.readFile(AUTH_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
-    if (parsed?.token) return String(parsed.token);
-  } catch {
-    // Generate fresh token on first run
-  }
-  const token = crypto.randomBytes(24).toString('hex');
-  await fs.writeFile(
-    AUTH_PATH,
-    JSON.stringify({ token, createdAt: new Date().toISOString() }, null, 2),
-    { mode: 0o600 }
-  );
-  return token;
-}
-
-export function verifyBearerToken(authHeader = '', expectedToken = '') {
-  if (!expectedToken) return false;
-  const match = String(authHeader).match(/^Bearer\s+(.+)$/i);
-  if (!match) return false;
-  const provided = Buffer.from(match[1].trim(), 'utf8');
-  const expected = Buffer.from(expectedToken, 'utf8');
-  if (provided.length !== expected.length) return false;
-  return crypto.timingSafeEqual(provided, expected);
+// Serializes read-modify-write cycles per file so concurrent requests can't drop messages.
+const locks = new Map();
+function withLock(file, fn) {
+  const prev = locks.get(file) || Promise.resolve();
+  const next = prev.then(fn, fn);
+  locks.set(file, next.catch(() => {}));
+  return next;
 }
 
 function makeConversation(title = 'New Chat', id = null) {
@@ -51,7 +28,7 @@ function makeConversation(title = 'New Chat', id = null) {
   };
 }
 
-export async function readStoreDocument(chatPath = CHAT_PATH) {
+export async function readStoreDocument(chatPath = defaultChatPath()) {
   try {
     const raw = await fs.readFile(chatPath, 'utf8');
     const parsed = JSON.parse(raw);
@@ -84,7 +61,7 @@ export async function readStoreDocument(chatPath = CHAT_PATH) {
   };
 }
 
-export async function writeStoreDocument(doc, chatPath = CHAT_PATH) {
+export async function writeStoreDocument(doc, chatPath = defaultChatPath()) {
   await fs.mkdir(path.dirname(chatPath), { recursive: true });
   const trimmedConversations = doc.conversations.slice(0, MAX_CONVERSATIONS).map((c) => ({
     ...c,
@@ -94,7 +71,9 @@ export async function writeStoreDocument(doc, chatPath = CHAT_PATH) {
     activeConversationId: doc.activeConversationId || trimmedConversations[0]?.id || 'default',
     conversations: trimmedConversations
   };
-  await fs.writeFile(chatPath, JSON.stringify(payload, null, 2));
+  const tmp = `${chatPath}.${process.pid}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(payload), { mode: 0o600 });
+  await fs.rename(tmp, chatPath);
   return payload;
 }
 
@@ -110,7 +89,7 @@ function findOrCreateConversation(doc, conversationId) {
   return target;
 }
 
-export async function listConversations(chatPath = CHAT_PATH) {
+export async function listConversations(chatPath = defaultChatPath()) {
   const doc = await readStoreDocument(chatPath);
   return {
     activeConversationId: doc.activeConversationId,
@@ -131,49 +110,54 @@ export async function listConversations(chatPath = CHAT_PATH) {
   };
 }
 
-export async function createConversation(title = 'New Chat', chatPath = CHAT_PATH) {
-  const doc = await readStoreDocument(chatPath);
-  const conv = makeConversation(title || 'New Chat');
-  doc.conversations.unshift(conv);
-  doc.activeConversationId = conv.id;
-  await writeStoreDocument(doc, chatPath);
-  return conv;
+export function createConversation(title = 'New Chat', chatPath = defaultChatPath()) {
+  return withLock(chatPath, async () => {
+    const doc = await readStoreDocument(chatPath);
+    const conv = makeConversation(title || 'New Chat');
+    doc.conversations.unshift(conv);
+    doc.activeConversationId = conv.id;
+    await writeStoreDocument(doc, chatPath);
+    return conv;
+  });
 }
 
-export async function deleteConversation(conversationId, chatPath = CHAT_PATH) {
-  const doc = await readStoreDocument(chatPath);
-  const next = doc.conversations.filter((c) => c.id !== conversationId);
-  if (next.length === doc.conversations.length) {
-    throw new Error(`Conversation "${conversationId}" not found.`);
-  }
-  if (next.length === 0) {
-    next.push(makeConversation('New Chat'));
-  }
-  doc.conversations = next;
-  if (doc.activeConversationId === conversationId) {
-    doc.activeConversationId = next[0].id;
-  }
-  await writeStoreDocument(doc, chatPath);
-  return { activeConversationId: doc.activeConversationId };
+export function deleteConversation(conversationId, chatPath = defaultChatPath()) {
+  return withLock(chatPath, async () => {
+    const doc = await readStoreDocument(chatPath);
+    const next = doc.conversations.filter((c) => c.id !== conversationId);
+    if (next.length === doc.conversations.length) {
+      throw new Error(`Conversation "${conversationId}" not found.`);
+    }
+    if (next.length === 0) {
+      next.push(makeConversation('New Chat'));
+    }
+    doc.conversations = next;
+    if (doc.activeConversationId === conversationId) {
+      doc.activeConversationId = next[0].id;
+    }
+    await writeStoreDocument(doc, chatPath);
+    return { activeConversationId: doc.activeConversationId };
+  });
 }
 
-export async function readChatStore(chatPath = CHAT_PATH, conversationId = null) {
+export async function readChatStore(chatPath = defaultChatPath(), conversationId = null) {
   const doc = await readStoreDocument(chatPath);
   const conv = findOrCreateConversation(doc, conversationId);
   return Array.isArray(conv.messages) ? conv.messages : [];
 }
 
-export async function writeChatStore(messages, chatPath = CHAT_PATH, conversationId = null) {
-  const doc = await readStoreDocument(chatPath);
-  const conv = findOrCreateConversation(doc, conversationId);
-  conv.messages = messages.slice(-MAX_MESSAGES);
-  conv.updatedAt = new Date().toISOString();
-  await writeStoreDocument(doc, chatPath);
-  return conv.messages;
+export function writeChatStore(messages, chatPath = defaultChatPath(), conversationId = null) {
+  return withLock(chatPath, async () => {
+    const doc = await readStoreDocument(chatPath);
+    const conv = findOrCreateConversation(doc, conversationId);
+    conv.messages = messages.slice(-MAX_MESSAGES);
+    conv.updatedAt = new Date().toISOString();
+    await writeStoreDocument(doc, chatPath);
+    return conv.messages;
+  });
 }
 
-export async function appendChatMessage(entry, chatPath = CHAT_PATH, conversationId = null) {
-  const doc = await readStoreDocument(chatPath);
+function appendToDoc(doc, entry, conversationId) {
   const conv = findOrCreateConversation(doc, conversationId || entry.conversationId || null);
   const msg = {
     id: entry.id || crypto.randomUUID(),
@@ -191,39 +175,60 @@ export async function appendChatMessage(entry, chatPath = CHAT_PATH, conversatio
     const clean = msg.text.replace(/\s+/g, ' ').trim();
     if (clean) conv.title = clean.length > 42 ? `${clean.slice(0, 42)}…` : clean;
   }
-  await writeStoreDocument(doc, chatPath);
   return msg;
 }
 
-export async function resolveApprovalMessage(id, approved, chatPath = CHAT_PATH, conversationId = null) {
-  const doc = await readStoreDocument(chatPath);
-  let targetConv = null;
-  let target = null;
-  const searchList = conversationId
-    ? doc.conversations.filter((c) => c.id === conversationId)
-    : doc.conversations;
-  for (const conv of searchList) {
-    const found = (conv.messages || []).find((m) => m.id === id || m.approval?.id === id);
-    if (found && found.approval) {
-      targetConv = conv;
-      target = found;
-      break;
-    }
-  }
-  if (!target || !target.approval || !targetConv) {
-    throw new Error(`Approval "${id}" not found.`);
-  }
-  target.approval.state = approved ? 'approved' : 'rejected';
-  target.approval.resolvedAt = new Date().toISOString();
-  await writeStoreDocument(doc, chatPath);
+export function appendChatMessage(entry, chatPath = defaultChatPath(), conversationId = null) {
+  return withLock(chatPath, async () => {
+    const doc = await readStoreDocument(chatPath);
+    const msg = appendToDoc(doc, entry, conversationId);
+    await writeStoreDocument(doc, chatPath);
+    return msg;
+  });
+}
 
-  const note = await appendChatMessage(
-    {
-      role: 'system',
-      text: `${approved ? 'Approved' : 'Rejected'}: ${target.approval.title}`
-    },
-    chatPath,
-    targetConv.id
-  );
-  return { updated: target, note };
+export function updateChatMessage(id, patch, chatPath = defaultChatPath()) {
+  return withLock(chatPath, async () => {
+    const doc = await readStoreDocument(chatPath);
+    for (const conv of doc.conversations) {
+      const msg = (conv.messages || []).find((m) => m.id === id);
+      if (msg) {
+        Object.assign(msg, patch);
+        await writeStoreDocument(doc, chatPath);
+        return msg;
+      }
+    }
+    return null;
+  });
+}
+
+export function resolveApprovalMessage(id, approved, chatPath = defaultChatPath(), conversationId = null) {
+  return withLock(chatPath, async () => {
+    const doc = await readStoreDocument(chatPath);
+    let targetConv = null;
+    let target = null;
+    const searchList = conversationId
+      ? doc.conversations.filter((c) => c.id === conversationId)
+      : doc.conversations;
+    for (const conv of searchList) {
+      const found = (conv.messages || []).find((m) => m.id === id || m.approval?.id === id);
+      if (found && found.approval) {
+        targetConv = conv;
+        target = found;
+        break;
+      }
+    }
+    if (!target || !target.approval || !targetConv) {
+      throw new Error(`Approval "${id}" not found.`);
+    }
+    target.approval.state = approved ? 'approved' : 'rejected';
+    target.approval.resolvedAt = new Date().toISOString();
+    const note = appendToDoc(
+      doc,
+      { role: 'system', text: `${approved ? 'Approved' : 'Rejected'}: ${target.approval.title}` },
+      targetConv.id
+    );
+    await writeStoreDocument(doc, chatPath);
+    return { updated: target, note };
+  });
 }

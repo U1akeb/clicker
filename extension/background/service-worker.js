@@ -1,5 +1,6 @@
 const DEFAULT_SETTINGS = {
   wsUrl: 'ws://127.0.0.1:3847/ws',
+  authKey: '',
   enabled: true,
   paused: false,
   cursorSpeedMs: 320,
@@ -27,6 +28,7 @@ let ws = null;
 let wsConnecting = false;
 let reconnectTimer = null;
 let heartbeatTimer = null;
+let authRejected = false;
 const sidePanelPorts = new Set();
 
 async function getSettings() {
@@ -37,6 +39,7 @@ async function getSettings() {
 async function getSessionState() {
   const stored = await chrome.storage.session.get({
     connected: false,
+    authError: '',
     attachedTabs: []
   });
   return stored;
@@ -606,6 +609,10 @@ async function ensureSocket() {
   if (!settings.enabled) {
     return;
   }
+  if (!settings.authKey) {
+    await setSessionState({ connected: false, authError: 'Paste your Clicker key in Settings to connect.' });
+    return;
+  }
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
     return;
   }
@@ -622,9 +629,14 @@ async function ensureSocket() {
       wsConnecting = false;
       clearTimeout(reconnectTimer);
       startHeartbeat();
-      await setSessionState({ connected: true });
-      await appendLog('info', `Connected to local Clicker server at ${settings.wsUrl}`);
-      socket.send(JSON.stringify({ type: 'hello', agent: 'clicker-extension', version: '0.1.0' }));
+      socket.send(
+        JSON.stringify({
+          type: 'hello',
+          agent: 'clicker-extension',
+          version: chrome.runtime.getManifest().version,
+          key: settings.authKey
+        })
+      );
     });
 
     socket.addEventListener('message', async (event) => {
@@ -632,6 +644,18 @@ async function ensureSocket() {
       try {
         msg = JSON.parse(event.data);
       } catch {
+        return;
+      }
+      if (msg.type === 'welcome') {
+        authRejected = false;
+        await setSessionState({ connected: true, authError: '' });
+        await appendLog('info', `Connected to Clicker server at ${settings.wsUrl}`);
+        return;
+      }
+      if (msg.type === 'auth_error') {
+        authRejected = true;
+        await setSessionState({ connected: false, authError: 'Wrong Clicker key. Run `clicker auth-key` on your PC and paste it here.' });
+        await appendLog('error', 'Server rejected the Clicker key.');
         return;
       }
       if (msg.type === 'pong') {
@@ -664,7 +688,7 @@ async function ensureSocket() {
       await setSessionState({ connected: false });
       const latest = await getSettings();
       if (latest.enabled) {
-        scheduleReconnect(3000);
+        scheduleReconnect(authRejected ? 30000 : 3000);
       }
     });
 
@@ -766,6 +790,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           break;
         }
         case 'SIDEPANEL_RECONNECT': {
+          authRejected = false;
           disconnectSocket();
           await chrome.storage.local.set({ enabled: true });
           await ensureSocket();

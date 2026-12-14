@@ -3,10 +3,12 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { callBatch, callServer, getHealth } from '../lib/client.js';
+import { execFileSync } from 'node:child_process';
+import { callBatch, callServer, getHealth, request } from '../lib/client.js';
 import { handleFormCli } from '../forms/google-form.js';
 import { handleTelegramCli } from '../telegram/telegram.js';
-import { ensureAuthToken } from '../server/chat-store.js';
+import { authPath, configPath, ensureAuthToken, loadConfig, rotateAuthToken, saveConfig } from '../server/config.js';
+import { AGENT_PRESETS, AGENT_TYPES, describeAgent } from '../server/agents.js';
 
 function buildTarget(positionals, values) {
   const target = {};
@@ -49,8 +51,54 @@ Commands:
   detach [--tab ID]              Detach Chrome debugger
   tg <subcommand>                Telegram-specialized commands (run 'clicker tg --help')
   form <subcommand>              Google Form auto-fill commands (run 'clicker form --help')
-  remote-info                    Show mobile app Bearer token, LAN IP, and tunnel command
+  reply <text> [--conversation ID] [--image FILE]
+                                 Send a message to the phone app (agents use this for updates)
+  auth-key [--rotate]            Show the Clicker key (paste it into the extension / phone app)
+  agent                          Show the current agent and which agents are installed
+  agent set <type> [--cwd DIR]   Use an agent: ${Object.keys(AGENT_PRESETS).join(', ')}, antigravity, none
+  agent set command -- <argv…>   Use any command; {prompt} is replaced by the task text
+  remote-info                    Show how to connect the phone app
 `);
+}
+
+function isInstalled(cmd) {
+  try {
+    execFileSync('sh', ['-c', `command -v ${cmd}`], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function handleAgentCli(args) {
+  const config = await loadConfig();
+  if (args[0] === 'set') {
+    const type = args[1];
+    if (!AGENT_TYPES.includes(type)) {
+      throw new Error(`Unknown agent type "${type}". Choose one of: ${AGENT_TYPES.join(', ')}`);
+    }
+    const next = { ...config.agent, type };
+    delete next.command;
+    if (type === 'command') {
+      const sep = args.indexOf('--');
+      const argv = sep === -1 ? [] : args.slice(sep + 1);
+      if (argv.length === 0) throw new Error('Usage: clicker agent set command -- my-agent --prompt {prompt}');
+      if (!argv.some((a) => a.includes('{prompt}'))) argv.push('{prompt}');
+      next.command = argv;
+    }
+    const cwdIndex = args.indexOf('--cwd');
+    if (cwdIndex !== -1 && args[cwdIndex + 1]) next.cwd = path.resolve(args[cwdIndex + 1]);
+    config.agent = next;
+    await saveConfig(config);
+    console.log(`Agent set to ${describeAgent(next)}. Saved in ${configPath()}`);
+    return;
+  }
+  const installed = Object.entries(AGENT_PRESETS).map(([id, preset]) => ({
+    id,
+    label: preset.label,
+    installed: isInstalled(preset.command[0])
+  }));
+  console.log(JSON.stringify({ current: describeAgent(config.agent), config: config.agent, available: installed }, null, 2));
 }
 
 async function main() {
@@ -70,6 +118,11 @@ async function main() {
     return;
   }
 
+    return;
+  }
+
+  if (command === 'agent') {
+    await handleAgentCli(rest);
     return;
   }
 
@@ -98,7 +151,10 @@ async function main() {
       right: { type: 'boolean', default: false },
       enter: { type: 'boolean', default: false },
       value: { type: 'string' },
-      out: { type: 'string' }
+      out: { type: 'string' },
+      conversation: { type: 'string' },
+      image: { type: 'string' },
+      rotate: { type: 'boolean', default: false }
     }
   });
 
@@ -264,24 +320,40 @@ async function main() {
     case 'detach':
       console.log(JSON.stringify(await callServer('detach', { tabId }), null, 2));
       break;
+    case 'reply': {
+      const text = positionals.join(' ').trim();
+      if (!text && !values.image) throw new Error('Usage: clicker reply "<text>" [--conversation ID] [--image FILE]');
+      const imageBase64 = values.image ? (await fs.readFile(path.resolve(values.image))).toString('base64') : null;
+      const data = await request('POST', '/api/chat/reply', {
+        conversationId: values.conversation || process.env.CLICKER_CONVERSATION_ID || null,
+        text,
+        imageBase64
+      });
+      console.log(JSON.stringify({ sent: true, id: data.message.id, conversationId: data.message.conversationId }, null, 2));
+      break;
+    }
+    case 'auth-key': {
+      const token = values.rotate ? await rotateAuthToken() : await ensureAuthToken();
+      if (values.rotate) {
+        console.error('New key created. Restart the server, then update the extension and phone app.');
+      }
+      console.log(token);
+      break;
+    }
     case 'remote-info': {
       const token = await ensureAuthToken();
-      const nets = os.networkInterfaces();
-      const lanIps = [];
-      for (const list of Object.values(nets)) {
-        for (const info of list || []) {
-          if (info.family === 'IPv4' && !info.internal) {
-            lanIps.push(info.address);
-          }
-        }
-      }
+      const config = await loadConfig();
+      const port = config.server.port;
       console.log(
         JSON.stringify(
           {
-            localUrl: 'http://127.0.0.1:3847',
-            lanIps,
-            bearerToken: token,
-            tunnelHint: 'cloudflared tunnel --url http://127.0.0.1:3847'
+            localUrl: `http://127.0.0.1:${port}`,
+            key: token,
+            keyFile: authPath(),
+            reachFromPhone: {
+              tailscale: `tailscale serve --bg ${port}   (then use the https://<pc>.<tailnet>.ts.net address)`,
+              cloudflare: `cloudflared tunnel --url http://127.0.0.1:${port}`
+            }
           },
           null,
           2

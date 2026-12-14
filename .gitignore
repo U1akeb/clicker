@@ -2,6 +2,7 @@
 node_modules/
 config/remote-auth.json
 config/remote-chat.json
+config/form-profile.json
 *.log
 
 # Built APKs

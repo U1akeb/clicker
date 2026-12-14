@@ -9,12 +9,13 @@ import {
   appendChatMessage,
   createConversation,
   deleteConversation,
-  ensureAuthToken,
   listConversations,
   readChatStore,
   resolveApprovalMessage,
-  verifyBearerToken
+  updateChatMessage
 } from './chat-store.js';
+import { ensureAuthToken, loadConfig, verifyBearerToken, verifyToken } from './config.js';
+import { describeAgent, enqueueAgentTurn, runAgentTurn } from './agents.js';
 import { ALLOWED_APPS, launchAllowedApp } from './launcher.js';
 import { createApkPatch, loadApkWithIndex } from './apk-patch.js';
 
@@ -38,70 +39,39 @@ async function resolveApkPath(abi) {
   return APK_PATH;
 }
 
-const HOST = process.env.CLICKER_HOST || '0.0.0.0';
-const PORT = Number(process.env.CLICKER_PORT || 3847);
+const config = await loadConfig();
+const HOST = process.env.CLICKER_HOST || config.server.host;
+const PORT = Number(process.env.CLICKER_PORT || config.server.port);
 const COMMAND_TIMEOUT_MS = Number(process.env.CLICKER_TIMEOUT_MS || 30000);
 const PING_INTERVAL_MS = 12000;
 const STALE_TIMEOUT_MS = 28000;
+const WS_AUTH_TIMEOUT_MS = 5000;
 
-async function triggerAntigravityRemoteTurn(userMsg) {
-  const lsAddress = process.env.ANTIGRAVITY_LS_ADDRESS;
-  const csrfToken = process.env.ANTIGRAVITY_CSRF_TOKEN;
-  const projectId = process.env.ANTIGRAVITY_PROJECT_ID;
-  if (!lsAddress || !csrfToken) {
-    await appendChatMessage({
-      role: 'system',
-      text: 'Auto-reply unavailable: ANTIGRAVITY_LS_ADDRESS / ANTIGRAVITY_CSRF_TOKEN not set in server environment.'
+function isExtensionConnected() {
+  return Boolean(activeClient && !activeClient.socket.destroyed);
+}
+
+async function handleAgentTurn(userMsg) {
+  const conversationId = userMsg.conversationId;
+  await updateChatMessage(userMsg.id, { status: 'running' });
+  try {
+    const history = await readChatStore(undefined, conversationId);
+    // Re-read config each turn so `clicker agent set ...` works without a restart.
+    const { agent } = await loadConfig();
+    const { reply } = await runAgentTurn({
+      agent,
+      userMsg,
+      history: history.filter((m) => m.id !== userMsg.id),
+      serverUrl: `http://127.0.0.1:${PORT}`,
+      token: authToken
     });
-    return;
-  }
-
-  const history = (await readChatStore(undefined, userMsg.conversationId))
-    .slice(-8)
-    .map((m) => `${m.role}: ${m.text}`)
-    .join('\n');
-
-  const convIdFlag = userMsg.conversationId
-    ? `"conversationId": "${userMsg.conversationId}", `
-    : '';
-
-  const promptText = [
-    'You are handling a remote message sent from the user\'s Clicker mobile app.',
-    `Clicker workspace: /home/ulakeb/learn/clicker (CLI: ./bin/clicker, bridge: http://127.0.0.1:${PORT}).`,
-    '',
-    'Recent mobile chat:',
-    history,
-    '',
-    `Latest user message: ${userMsg.text}`,
-    '',
-    'Instructions:',
-    '1. Complete the user\'s request (you can run commands or control Chrome via Clicker if asked).',
-    '2. When done (or if blocked/need input), you MUST send your reply back to the user\'s phone by running:',
-    `   curl -sS -X POST http://127.0.0.1:${PORT}/api/chat/reply -H 'Content-Type: application/json' -d '{${convIdFlag}"text": "<your concise reply>"}'`,
-    '3. Keep the reply concise and readable on a phone screen.'
-  ].join('\n');
-
-  const payload = {
-    title: `Mobile: ${userMsg.text.slice(0, 48)}`,
-    tags: ['clicker-remote'],
-    model: 'flash',
-    prompt: [{ text: promptText }]
-  };
-  if (projectId) payload.projectId = projectId;
-
-  const response = await fetch(`http://${lsAddress}/product.v1.ConversationService/CreateConversation`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Connect-Protocol-Version': '1',
-      'x-antigravity-csrf-token': csrfToken
-    },
-    body: JSON.stringify(payload)
-  });
-
-  if (!response.ok) {
-    const bodyText = await response.text().catch(() => '');
-    throw new Error(`ConversationService HTTP ${response.status}: ${bodyText}`);
+    if (reply) {
+      await appendChatMessage({ conversationId, role: 'assistant', text: reply });
+    }
+    await updateChatMessage(userMsg.id, { status: 'done' });
+  } catch (err) {
+    await updateChatMessage(userMsg.id, { status: 'failed' }).catch(() => {});
+    await appendChatMessage({ conversationId, role: 'system', text: err.message }).catch(() => {});
   }
 }
 
@@ -109,19 +79,13 @@ let authToken = '';
 let activeClient = null;
 const pending = new Map();
 
-function isLoopbackAddress(addr = '') {
-  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+// Browsers always send Origin; only our own Chrome extension may talk to the server from a browser.
+// The phone app and CLI send no Origin header.
+function isAllowedOrigin(origin) {
+  return !origin || origin.startsWith('chrome-extension://');
 }
 
-function isAuthorized(req, url) {
-  const hasProxyHeaders = Boolean(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']);
-  const requireToken = process.env.CLICKER_REQUIRE_TOKEN === '1';
-  if (!requireToken && !hasProxyHeaders && isLoopbackAddress(req.socket?.remoteAddress)) {
-    return true;
-  }
-  if (url?.pathname === '/apk' && url.searchParams.get('token')) {
-    return verifyBearerToken(`Bearer ${url.searchParams.get('token')}`, authToken);
-  }
+function isAuthorized(req) {
   return verifyBearerToken(req.headers.authorization || '', authToken);
 }
 
@@ -193,29 +157,69 @@ function dispatchToExtension(action, params = {}) {
   });
 }
 
+const SLASH_HELP = [
+  '/status — PC + Chrome connection',
+  '/tabs — list open Chrome tabs',
+  '/screenshot — capture the active tab',
+  '/apps — apps you can open',
+  '/open <app> — open an app on your PC'
+].join('\n');
+
+async function runSlashCommand(text) {
+  const [command, ...restWords] = text.trim().split(/\s+/);
+  const arg = restWords.join(' ');
+  const needsChrome = ['/tabs', '/screenshot'].includes(command.toLowerCase());
+  if (needsChrome && !isExtensionConnected()) {
+    return { text: 'Chrome extension is not connected. Open Chrome and check the Clicker side panel.' };
+  }
+  try {
+    switch (command.toLowerCase()) {
+      case '/status':
+        return {
+          text: `Clicker server is online.\nChrome extension: ${isExtensionConnected() ? 'Connected' : 'Disconnected'}\nAgent: ${describeAgent((await loadConfig()).agent)}`
+        };
+      case '/tabs': {
+        const tabs = await dispatchToExtension('list_tabs', {});
+        return { text: tabs.map((t) => `• [${t.id}] ${t.title || t.url}`).join('\n') || 'No open Chrome tabs.' };
+      }
+      case '/screenshot': {
+        const shot = await dispatchToExtension('screenshot', {});
+        return {
+          text: `Screenshot of ${shot.title || shot.url}`,
+          imageBase64: shot.dataUrl.replace(/^data:image\/png;base64,/, '')
+        };
+      }
+      case '/apps':
+        return { text: `Launchable apps: ${Object.keys(ALLOWED_APPS).join(', ')}\nUsage: /open chrome` };
+      case '/open': {
+        if (!arg) return { text: `Usage: /open <app>\nSupported: ${Object.keys(ALLOWED_APPS).join(', ')}` };
+        const launched = launchAllowedApp(arg);
+        return { text: `Launched ${launched.label} on your PC (pid ${launched.pid ?? 'started'}).` };
+      }
+      case '/help':
+        return { text: SLASH_HELP };
+      default:
+        return { text: `Unknown command ${command}.\n\n${SLASH_HELP}` };
+    }
+  } catch (err) {
+    return { text: err.message };
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${HOST}:${PORT}`);
 
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204);
-    res.end();
+  if (!isAllowedOrigin(req.headers.origin)) {
+    sendJson(res, 403, { ok: false, error: 'Forbidden origin.' });
     return;
   }
 
   if (req.method === 'GET' && url.pathname === '/health') {
-    sendJson(res, 200, {
-      ok: true,
-      connected: Boolean(activeClient && !activeClient.socket.destroyed),
-      agent: activeClient?.info || null
-    });
+    sendJson(res, 200, { ok: true, connected: isExtensionConnected() });
     return;
   }
 
-  if (!isAuthorized(req, url)) {
+  if (!isAuthorized(req)) {
     sendJson(res, 401, { ok: false, error: 'Unauthorized: valid Bearer token required.' });
     return;
   }
@@ -274,8 +278,7 @@ const server = http.createServer(async (req, res) => {
         'X-Target-Size': String(patch.targetSize),
         'X-Target-Sha256': patch.targetSha256,
         'X-Copied-Bytes': String(patch.copiedBytes),
-        'X-Patch-Bytes': String(patch.patchBytes),
-        'Access-Control-Allow-Origin': '*'
+        'X-Patch-Bytes': String(patch.patchBytes)
       });
       res.end(patch.patchBuffer);
     } catch (err) {
@@ -293,8 +296,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, {
         'Content-Type': 'application/vnd.android.package-archive',
         'Content-Length': stat.size,
-        'Content-Disposition': 'attachment; filename="clicker.apk"',
-        'Access-Control-Allow-Origin': '*'
+        'Content-Disposition': 'attachment; filename="clicker.apk"'
       });
       fsSync.createReadStream(targetApk).pipe(res);
     } catch {
@@ -339,7 +341,7 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, {
       ok: true,
       conversationId: activeId,
-      connected: Boolean(activeClient && !activeClient.socket.destroyed),
+      connected: isExtensionConnected(),
       messages
     });
     return;
@@ -354,72 +356,24 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { ok: false, error: 'Missing "text" field.' });
         return;
       }
-      const userMsg = await appendChatMessage({ role: 'user', text, status: 'queued', conversationId });
+      const isCommand = text.startsWith('/');
+      const userMsg = await appendChatMessage({
+        role: 'user',
+        text,
+        status: isCommand ? 'sent' : 'queued',
+        conversationId
+      });
       let autoReply = null;
-
-      // Built-in instant slash commands from mobile
-      if (text === '/status') {
-        const connected = Boolean(activeClient && !activeClient.socket.destroyed);
+      if (isCommand) {
+        const result = await runSlashCommand(text);
         autoReply = await appendChatMessage({
           conversationId: userMsg.conversationId,
           role: 'assistant',
-          text: `Clicker server is online. Chrome extension: ${connected ? 'Connected' : 'Disconnected'}.`
+          text: result.text,
+          imageBase64: result.imageBase64 || null
         });
-      } else if (text === '/tabs' && activeClient && !activeClient.socket.destroyed) {
-        const tabs = await dispatchToExtension('list_tabs', {});
-        const summary = tabs.map((t) => `• [${t.id}] ${t.title || t.url}`).join('\n');
-        autoReply = await appendChatMessage({
-          conversationId: userMsg.conversationId,
-          role: 'assistant',
-          text: summary || 'No open Chrome tabs.'
-        });
-      } else if (text === '/screenshot' && activeClient && !activeClient.socket.destroyed) {
-        const shot = await dispatchToExtension('screenshot', {});
-        autoReply = await appendChatMessage({
-          conversationId: userMsg.conversationId,
-          role: 'assistant',
-          text: `Screenshot of ${shot.title || shot.url}`,
-          imageBase64: shot.dataUrl.replace(/^data:image\/png;base64,/, '')
-        });
-      } else if (text === '/apps') {
-        autoReply = await appendChatMessage({
-          conversationId: userMsg.conversationId,
-          role: 'assistant',
-          text: `Launchable apps: ${Object.keys(ALLOWED_APPS).join(', ')}\nUsage: /open antigravity`
-        });
-      } else if (/^\/open(?:\s+(.+))?$/i.test(text)) {
-        const match = text.match(/^\/open(?:\s+(.+))?$/i);
-        const target = (match?.[1] || '').trim();
-        if (!target) {
-          autoReply = await appendChatMessage({
-            conversationId: userMsg.conversationId,
-            role: 'assistant',
-            text: `Usage: /open <app>\nSupported: ${Object.keys(ALLOWED_APPS).join(', ')}`
-          });
-        } else {
-          try {
-            const launched = launchAllowedApp(target);
-            autoReply = await appendChatMessage({
-              conversationId: userMsg.conversationId,
-              role: 'assistant',
-              text: `Launched ${launched.label} on your PC (pid ${launched.pid ?? 'started'}).`
-            });
-          } catch (err) {
-            autoReply = await appendChatMessage({
-              conversationId: userMsg.conversationId,
-              role: 'assistant',
-              text: err.message
-            });
-          }
-        }
-      } else if (!text.startsWith('/')) {
-        triggerAntigravityRemoteTurn(userMsg).catch(async (err) => {
-          await appendChatMessage({
-            conversationId: userMsg.conversationId,
-            role: 'system',
-            text: `Failed to start Antigravity agent: ${err.message}`
-          }).catch(() => {});
-        });
+      } else {
+        enqueueAgentTurn(() => handleAgentTurn(userMsg));
       }
 
       sendJson(res, 200, { ok: true, conversationId: userMsg.conversationId, message: userMsg, reply: autoReply });
@@ -510,10 +464,26 @@ const server = http.createServer(async (req, res) => {
   sendJson(res, 404, { ok: false, error: 'Not found' });
 });
 
+function promoteClient(client) {
+  const previousClient = activeClient;
+  activeClient = client;
+  if (previousClient && previousClient !== client) {
+    clearInterval(previousClient.pingTimer);
+    try {
+      previousClient.socket.destroy();
+    } catch {
+      // Ignore stale cleanup errors
+    }
+    // Commands sent to the old socket may or may not have run; never re-send them (a click could happen twice).
+    rejectAllPending('Chrome extension reconnected while the command was running. Check the page and retry if needed.');
+  }
+  console.log(`[clicker-server] Chrome extension connected (${new Date().toISOString()})`);
+}
+
 server.on('upgrade', (req, socket) => {
   const url = new URL(req.url || '/', `http://${HOST}:${PORT}`);
   const key = req.headers['sec-websocket-key'];
-  if (url.pathname !== '/ws' || !key) {
+  if (url.pathname !== '/ws' || !key || !isAllowedOrigin(req.headers.origin)) {
     socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
     socket.destroy();
     return;
@@ -533,28 +503,21 @@ server.on('upgrade', (req, socket) => {
     ].join('\r\n')
   );
 
-  const previousClient = activeClient;
   const client = {
     socket,
     decoder: new FrameDecoder(),
     info: null,
+    authenticated: false,
     lastSeen: Date.now(),
     pingTimer: null
   };
-  activeClient = client;
 
-  if (previousClient && previousClient.socket !== socket) {
-    clearInterval(previousClient.pingTimer);
-    try {
-      previousClient.socket.destroy();
-    } catch {
-      // Ignore stale cleanup errors
-    }
-    // Re-dispatch any in-flight commands that may have been written to a dead socket.
-    for (const [id, entry] of pending.entries()) {
-      sendCommandOverClient(client, id, entry.action, entry.params);
-    }
-  }
+  const sendJsonFrame = (obj) => socket.write(encodeFrame(0x1, JSON.stringify(obj)));
+
+  // The extension must prove it knows the key in its first message.
+  const authTimer = setTimeout(() => {
+    if (!client.authenticated) socket.destroy();
+  }, WS_AUTH_TIMEOUT_MS);
 
   client.pingTimer = setInterval(() => {
     if (client.socket.destroyed) {
@@ -568,14 +531,12 @@ server.on('upgrade', (req, socket) => {
     }
     try {
       client.socket.write(encodeFrame(0x9));
-      client.socket.write(encodeFrame(0x1, JSON.stringify({ type: 'ping', ts: Date.now() })));
+      sendJsonFrame({ type: 'ping', ts: Date.now() });
     } catch {
       clearInterval(client.pingTimer);
       client.socket.destroy();
     }
   }, PING_INTERVAL_MS);
-
-  console.log(`[clicker-server] Chrome extension connected (${new Date().toISOString()})`);
 
   socket.on('data', (chunk) => {
     client.lastSeen = Date.now();
@@ -599,9 +560,6 @@ server.on('upgrade', (req, socket) => {
         socket.write(encodeFrame(0xA, frame.payload));
         continue;
       }
-      if (frame.opcode === 0xA) {
-        continue;
-      }
       if (frame.opcode !== 0x1) {
         continue;
       }
@@ -613,10 +571,26 @@ server.on('upgrade', (req, socket) => {
         continue;
       }
 
-      if (msg.type === 'hello') {
-        client.info = { agent: msg.agent, version: msg.version, connectedAt: new Date().toISOString() };
-      } else if (msg.type === 'ping') {
-        socket.write(encodeFrame(0x1, JSON.stringify({ type: 'pong', ts: Date.now() })));
+      if (!client.authenticated) {
+        if (msg.type === 'hello' && verifyToken(msg.key, authToken)) {
+          clearTimeout(authTimer);
+          client.authenticated = true;
+          client.info = { agent: msg.agent, version: msg.version, connectedAt: new Date().toISOString() };
+          sendJsonFrame({ type: 'welcome' });
+          promoteClient(client);
+        } else {
+          clearTimeout(authTimer);
+          sendJsonFrame({ type: 'auth_error', error: 'Wrong or missing Clicker key.' });
+          clearInterval(client.pingTimer);
+          socket.end(encodeFrame(0x8));
+          socket.destroy();
+          return;
+        }
+        continue;
+      }
+
+      if (msg.type === 'ping') {
+        sendJsonFrame({ type: 'pong', ts: Date.now() });
       } else if (msg.type === 'response' && msg.id) {
         const entry = pending.get(msg.id);
         if (!entry) continue;
@@ -631,25 +605,23 @@ server.on('upgrade', (req, socket) => {
     }
   });
 
-  socket.on('close', () => {
+  const cleanup = (reason) => {
+    clearTimeout(authTimer);
     clearInterval(client.pingTimer);
     if (activeClient === client) {
       activeClient = null;
-      rejectAllPending('Chrome extension disconnected.');
+      rejectAllPending(reason);
       console.log(`[clicker-server] Chrome extension disconnected (${new Date().toISOString()})`);
     }
-  });
-
-  socket.on('error', () => {
-    clearInterval(client.pingTimer);
-    if (activeClient === client) {
-      activeClient = null;
-      rejectAllPending('Chrome extension socket error.');
-    }
-  });
+  };
+  socket.on('close', () => cleanup('Chrome extension disconnected.'));
+  socket.on('error', () => cleanup('Chrome extension socket error.'));
 });
 
 authToken = await ensureAuthToken();
 server.listen(PORT, HOST, () => {
-  console.log(`[clicker-server] Listening on http://${HOST}:${PORT} (WebSocket ws://${HOST}:${PORT}/ws)`);
+  console.log(`[clicker-server] Listening on http://${HOST}:${PORT} (agent: ${describeAgent(config.agent)})`);
+  if (HOST !== '127.0.0.1' && HOST !== 'localhost') {
+    console.log('[clicker-server] Warning: reachable from other devices on your network. Every request still needs the key.');
+  }
 });

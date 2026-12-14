@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { computeAcceptKey, encodeFrame, FrameDecoder } from '../server/ws-codec.js';
 
@@ -76,7 +79,12 @@ test('Server WebSocket upgrade and command roundtrip', async () => {
   const { spawn } = await import('node:child_process');
   const child = spawn(process.execPath, ['server/server.js'], {
     cwd: fileURLToPath(new URL('..', import.meta.url)),
-    env: { ...process.env, CLICKER_PORT: String(port) },
+    env: {
+      ...process.env,
+      CLICKER_PORT: String(port),
+      CLICKER_AUTH_TOKEN: 'ws-test-key',
+      CLICKER_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'clicker-ws-'))
+    },
     stdio: ['ignore', 'pipe', 'pipe']
   });
 
@@ -128,7 +136,7 @@ test('Server WebSocket upgrade and command roundtrip', async () => {
       });
     });
 
-    socket.write(maskFrame(0x1, JSON.stringify({ type: 'hello', agent: 'test', version: '0.1.0' })));
+    socket.write(maskFrame(0x1, JSON.stringify({ type: 'hello', agent: 'test', version: '0.1.0', key: 'ws-test-key' })));
     await new Promise((r) => setTimeout(r, 30));
 
     const healthDuringRes = await fetch(`http://127.0.0.1:${port}/health`);
@@ -154,7 +162,7 @@ test('Server WebSocket upgrade and command roundtrip', async () => {
 
     const cmdHttpRes = await fetch(`http://127.0.0.1:${port}/api/command`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ws-test-key' },
       body: JSON.stringify({ action: 'list_tabs', params: {} })
     });
     const cmdRes = await cmdHttpRes.json();
@@ -164,7 +172,7 @@ test('Server WebSocket upgrade and command roundtrip', async () => {
 
     const batchHttpRes = await fetch(`http://127.0.0.1:${port}/api/batch`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ws-test-key' },
       body: JSON.stringify({ steps: [{ action: 'click', params: {} }] })
     });
     const batchRes = await batchHttpRes.json();

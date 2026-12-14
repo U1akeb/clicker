@@ -9,7 +9,15 @@ const DEFAULT_PROFILE_PATH = fileURLToPath(new URL('../config/form-profile.json'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function loadFormProfile(profilePath = DEFAULT_PROFILE_PATH) {
-  const raw = await fs.readFile(path.resolve(profilePath), 'utf8');
+  let raw;
+  try {
+    raw = await fs.readFile(path.resolve(profilePath), 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      throw new Error(`No form profile at ${profilePath}. Copy config/form-profile.example.json to config/form-profile.json and fill in your details.`);
+    }
+    throw err;
+  }
   return JSON.parse(raw);
 }
 

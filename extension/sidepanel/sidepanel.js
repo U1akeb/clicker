@@ -10,6 +10,8 @@ const highlightToggle = document.getElementById('highlight-toggle');
 const debuggerToggle = document.getElementById('debugger-toggle');
 const wsForm = document.getElementById('ws-form');
 const wsUrlInput = document.getElementById('ws-url');
+const authKeyInput = document.getElementById('auth-key');
+const authErrorLine = document.getElementById('auth-error');
 const clearLogsBtn = document.getElementById('clear-logs-btn');
 const logList = document.getElementById('log-list');
 const emptyLogs = document.getElementById('empty-logs');
@@ -60,9 +62,11 @@ function renderState({ settings, session, logs }) {
     statusBadge.classList.add('connected');
     pauseBtn.textContent = 'Pause';
   } else {
-    statusBadge.textContent = 'Disconnected';
+    statusBadge.textContent = session.authError ? 'Needs key' : 'Disconnected';
     pauseBtn.textContent = 'Pause';
   }
+  authErrorLine.hidden = !session.authError;
+  authErrorLine.textContent = session.authError || '';
 
   speedRange.value = String(settings.cursorSpeedMs ?? 320);
   speedValue.textContent = `${speedRange.value} ms`;
@@ -70,6 +74,9 @@ function renderState({ settings, session, logs }) {
   debuggerToggle.checked = Boolean(settings.useDebugger);
   if (document.activeElement !== wsUrlInput) {
     wsUrlInput.value = settings.wsUrl || 'ws://127.0.0.1:3847/ws';
+  }
+  if (document.activeElement !== authKeyInput) {
+    authKeyInput.value = settings.authKey || '';
   }
 
   if (Array.isArray(logs)) {
@@ -163,10 +170,11 @@ wsForm.addEventListener('submit', async (event) => {
   try {
     await sendBg('SIDEPANEL_UPDATE_SETTINGS', {
       wsUrl: wsUrlInput.value.trim(),
+      authKey: authKeyInput.value.trim(),
       enabled: true
     });
     await sendBg('SIDEPANEL_RECONNECT');
-    showFeedback('Saved server URL and reconnecting…');
+    showFeedback('Saved. Connecting…');
   } catch (err) {
     showFeedback(err.message);
   }

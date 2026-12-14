@@ -52,7 +52,10 @@
       </label>
 
       <form id="ws-form" class="field">
-        <label for="ws-url">Local server WebSocket URL</label>
+        <label for="auth-key">Clicker key</label>
+        <input id="auth-key" type="password" autocomplete="off" spellcheck="false" placeholder="Run `clicker auth-key` on your PC and paste it here">
+        <p id="auth-error" class="auth-error" role="alert" hidden></p>
+        <label for="ws-url">Server address</label>
         <div class="input-row">
           <input id="ws-url" type="url" value="ws://127.0.0.1:3847/ws" required>
           <button type="submit" class="btn secondary">Save</button>
