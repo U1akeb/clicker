@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Pocket PC installer: curl -fsSL https://pocketpc.vercel.app/install.sh | bash
+# Pocket PC installer: curl -fsSL https://getpocketpc.vercel.app/install.sh | bash
 set -euo pipefail
 
-SITE="${POCKETPC_SITE:-https://pocketpc.vercel.app}"
+SITE="${POCKETPC_SITE:-https://getpocketpc.vercel.app}"
 APP_DIR="${POCKETPC_DIR:-$HOME/.local/share/pocket-pc}"
 BIN_DIR="$HOME/.local/bin"
 PORT="${POCKETPC_PORT:-3847}"
