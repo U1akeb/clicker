@@ -42,7 +42,7 @@ document.querySelectorAll('.screen[data-cycle]').forEach((screen) => {
 });
 
 // Topic chips light up one by one
-const chips = [...document.querySelectorAll('.topics span')];
+const chips = [...document.querySelectorAll('.topics:not(.deck-topics) span')];
 if (chips.length) {
   let k = 0;
   setInterval(() => {
