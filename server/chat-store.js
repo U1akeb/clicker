@@ -77,15 +77,15 @@ export async function writeStoreDocument(doc, chatPath = defaultChatPath()) {
   return payload;
 }
 
-function findOrCreateConversation(doc, conversationId) {
+function findOrCreateConversation(doc, conversationId, { activate = true, title = 'New Chat' } = {}) {
   let target = conversationId
     ? doc.conversations.find((c) => c.id === conversationId)
     : doc.conversations.find((c) => c.id === doc.activeConversationId) || doc.conversations[0];
   if (!target) {
-    target = makeConversation('New Chat', conversationId || undefined);
+    target = makeConversation(title, conversationId || undefined);
     doc.conversations.unshift(target);
   }
-  doc.activeConversationId = target.id;
+  if (activate) doc.activeConversationId = target.id;
   return target;
 }
 
@@ -158,7 +158,11 @@ export function writeChatStore(messages, chatPath = defaultChatPath(), conversat
 }
 
 function appendToDoc(doc, entry, conversationId) {
-  const conv = findOrCreateConversation(doc, conversationId || entry.conversationId || null);
+  // Only the user's own messages switch the active conversation; agent/briefing posts don't.
+  const conv = findOrCreateConversation(doc, conversationId || entry.conversationId || null, {
+    activate: (entry.role || 'user') === 'user',
+    title: entry.conversationTitle || 'New Chat'
+  });
   const msg = {
     id: entry.id || crypto.randomUUID(),
     conversationId: conv.id,

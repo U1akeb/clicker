@@ -83,6 +83,7 @@ test('Server WebSocket upgrade and command roundtrip', async () => {
       ...process.env,
       CLICKER_PORT: String(port),
       CLICKER_AUTH_TOKEN: 'ws-test-key',
+      CLICKER_DISABLE_SCHEDULER: '1',
       CLICKER_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'clicker-ws-'))
     },
     stdio: ['ignore', 'pipe', 'pipe']

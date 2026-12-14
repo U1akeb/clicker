@@ -93,15 +93,23 @@ function agentEnv({ serverUrl, token, conversationId }) {
   };
 }
 
-export function runCommandAgent({ argv, prompt, cwd, env, timeoutSec = 900, spawnFn = spawn }) {
+export function runCommandAgent({ argv, prompt, stdinText, cwd, env, timeoutSec = 900, spawnFn = spawn }) {
   const finalArgv = argv.map((arg) => arg.replaceAll('{prompt}', prompt));
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawnFn(finalArgv[0], finalArgv.slice(1), { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+      child = spawnFn(finalArgv[0], finalArgv.slice(1), {
+        cwd,
+        env,
+        stdio: [stdinText === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe']
+      });
     } catch (err) {
       reject(err);
       return;
+    }
+    if (stdinText !== undefined && child.stdin) {
+      child.stdin.on('error', () => {});
+      child.stdin.end(stdinText);
     }
     let stdout = '';
     let stderr = '';

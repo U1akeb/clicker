@@ -321,7 +321,26 @@ async function executeCommand(action, params = {}) {
       }
       const tab = await chrome.tabs.create({ url: params.url, active: params.active !== false });
       await appendLog('action', `Opened tab ${tab.id}: ${params.url}`);
+      if (params.waitForLoad) {
+        const deadline = Date.now() + 20000;
+        while (Date.now() < deadline) {
+          const current = await chrome.tabs.get(tab.id);
+          if (current.status === 'complete') break;
+          await sleep(250);
+        }
+        // Give JavaScript-heavy pages a moment to render their content.
+        await sleep(1500);
+      }
       return { id: tab.id, url: params.url };
+    }
+
+    case 'close_tab': {
+      if (typeof params.tabId !== 'number') {
+        throw new Error('close_tab requires a tabId.');
+      }
+      await chrome.tabs.remove(params.tabId);
+      await appendLog('action', `Closed tab ${params.tabId}`);
+      return { closed: params.tabId };
     }
 
     case 'navigate': {

@@ -59,12 +59,140 @@ Commands:
   agent set <type> [--cwd DIR]   Use an agent: ${Object.keys(AGENT_PRESETS).join(', ')}, antigravity, none
   agent set command -- <argv…>   Use any command; {prompt} is replaced by the task text
   remote-info                    Show how to connect the phone app
+  brief <command>                Briefings from websites you follow (run 'clicker brief help')
   mcp                            Run Clicker as an MCP server (for AI agents)
   mcp install <claude|print>     Add Clicker's tools to an agent (print = config for any other agent)
 `);
 }
 
 const CLICKER_BIN = fileURLToPath(import.meta.url);
+
+const BRIEF_HELP = `Usage: clicker brief <command>
+
+  status                          Schedule, last run and recent briefings
+  sources                         List followed websites
+  add <url> [--name N] [--focus "what you care about"] [--browser]
+                                  Follow a website (--browser = read it in your logged-in Chrome)
+  remove <id|url>                 Stop following a website
+  run                             Make a briefing now
+  latest                          Show the latest briefing
+  schedule <HH:MM> [HH:MM…] | on | off
+  about [--name N] [--interests "AI, startups, security"]
+  notify <ntfy-topic | new | off> Phone notifications through the free ntfy app`;
+
+async function handleBriefCli(args) {
+  const sub = args[0] || 'status';
+  const { values, positionals } = parseArgs({
+    args: args.slice(1),
+    allowPositionals: true,
+    options: {
+      name: { type: 'string' },
+      focus: { type: 'string' },
+      interests: { type: 'string' },
+      browser: { type: 'boolean', default: false }
+    }
+  });
+  const print = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v, null, 2));
+  const editConfig = async (fn) => {
+    const config = await loadConfig();
+    config.briefings = { ...(config.briefings || {}) };
+    fn(config.briefings);
+    await saveConfig(config);
+    return config.briefings;
+  };
+
+  switch (sub) {
+    case 'status': {
+      const data = await request('GET', '/api/briefings?limit=5');
+      print({ schedule: data.schedule, running: data.running, lastRunAt: data.lastRunAt, lastError: data.lastError, recent: data.briefings });
+      break;
+    }
+    case 'sources':
+      print((await request('GET', '/api/sources')).sources);
+      break;
+    case 'add': {
+      if (!positionals[0]) throw new Error('Usage: clicker brief add <url> [--name N] [--focus "..."] [--browser]');
+      const { source } = await request('POST', '/api/sources', {
+        url: positionals[0],
+        name: values.name,
+        focus: values.focus || '',
+        mode: values.browser ? 'browser' : 'auto'
+      });
+      print(`Following ${source.name} (${source.id}).`);
+      break;
+    }
+    case 'remove':
+      await request('DELETE', `/api/sources/${encodeURIComponent(positionals[0] || '')}`);
+      print('Removed.');
+      break;
+    case 'run': {
+      const before = (await request('GET', '/api/briefings?limit=1')).briefings[0]?.id;
+      await request('POST', '/api/briefings/run');
+      process.stderr.write('Collecting sources and writing your briefing');
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 3000));
+        process.stderr.write('.');
+        const data = await request('GET', '/api/briefings?limit=1');
+        if (data.running) continue;
+        process.stderr.write('\n');
+        if (data.lastError) throw new Error(data.lastError.message);
+        const latest = data.briefings[0];
+        if (!latest || latest.id === before) throw new Error('Briefing did not finish. Check: journalctl --user -u clicker-server');
+        const { briefing } = await request('GET', `/api/briefings/${latest.id}`);
+        const { formatBriefingForChat } = await import('../server/briefings/index.js');
+        print(briefing.stories.length ? formatBriefingForChat(briefing) : briefing.headline);
+        if (briefing.errors.length) print({ sourcesWithErrors: briefing.errors });
+        break;
+      }
+      break;
+    }
+    case 'latest': {
+      const { briefing } = await request('GET', '/api/briefings/latest');
+      const { formatBriefingForChat } = await import('../server/briefings/index.js');
+      print(formatBriefingForChat(briefing));
+      break;
+    }
+    case 'schedule': {
+      const times = positionals;
+      if (!times.length) throw new Error('Usage: clicker brief schedule 08:00 20:00 | on | off');
+      const b = await editConfig((cfg) => {
+        if (times[0] === 'on' || times[0] === 'off') {
+          cfg.enabled = times[0] === 'on';
+        } else {
+          for (const t of times) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw new Error(`Invalid time "${t}" (use HH:MM, 24h).`);
+          cfg.times = [...new Set(times)].sort();
+          cfg.enabled = true;
+        }
+      });
+      print(`Briefings ${b.enabled === false ? 'off' : `on at ${(b.times || ['08:00', '20:00']).join(' and ')}`}.`);
+      break;
+    }
+    case 'about': {
+      const b = await editConfig((cfg) => {
+        if (values.name !== undefined) cfg.name = values.name;
+        if (values.interests !== undefined) cfg.interests = values.interests;
+      });
+      print({ name: b.name || '', interests: b.interests || '' });
+      break;
+    }
+    case 'notify': {
+      const arg = positionals[0];
+      if (!arg) throw new Error('Usage: clicker brief notify <topic | new | off>');
+      const topic = arg === 'off' ? '' : arg === 'new' ? `clicker-${(await import('node:crypto')).randomBytes(9).toString('hex')}` : arg;
+      await editConfig((cfg) => {
+        cfg.ntfy = { ...(cfg.ntfy || {}), topic };
+      });
+      print(
+        topic
+          ? `Notifications on. In the ntfy app (Play Store / F-Droid), tap + and subscribe to: ${topic}`
+          : 'Notifications off.'
+      );
+      break;
+    }
+    default:
+      print(BRIEF_HELP);
+  }
+}
 
 async function handleMcpCli(args) {
   if (args[0] !== 'install') {
@@ -153,6 +281,11 @@ async function main() {
 
   if (command === 'agent') {
     await handleAgentCli(rest);
+    return;
+  }
+
+  if (command === 'brief') {
+    await handleBriefCli(rest);
     return;
   }
 

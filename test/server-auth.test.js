@@ -25,7 +25,7 @@ async function startServer() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'clicker-home-'));
   const port = await freePort();
   const child = spawn(process.execPath, [SERVER], {
-    env: { ...process.env, CLICKER_HOME: home, CLICKER_PORT: String(port), CLICKER_AUTH_TOKEN: TOKEN },
+    env: { ...process.env, CLICKER_HOME: home, CLICKER_PORT: String(port), CLICKER_AUTH_TOKEN: TOKEN, CLICKER_DISABLE_SCHEDULER: '1' },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   await new Promise((resolve, reject) => {

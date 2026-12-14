@@ -17,6 +17,24 @@ import {
 import { ensureAuthToken, loadConfig, verifyBearerToken, verifyToken } from './config.js';
 import { describeAgent, enqueueAgentTurn, runAgentTurn } from './agents.js';
 import { ALLOWED_APPS, launchAllowedApp } from './launcher.js';
+import {
+  briefingSettings,
+  briefingStatus,
+  formatBriefingForChat,
+  nextRunTime,
+  runBriefing,
+  startBriefingScheduler
+} from './briefings/index.js';
+import {
+  addFeedback,
+  addSource,
+  getBriefing,
+  listBriefings,
+  listSources,
+  loadState,
+  removeSource,
+  updateSource
+} from './briefings/store.js';
 import { createApkPatch, loadApkWithIndex } from './apk-patch.js';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
@@ -157,12 +175,35 @@ function dispatchToExtension(action, params = {}) {
   });
 }
 
+const BRIEFINGS_CONVERSATION_ID = 'briefings';
+
+async function deliverBriefingToChat(briefing) {
+  await appendChatMessage({
+    conversationId: BRIEFINGS_CONVERSATION_ID,
+    conversationTitle: '📰 Briefings',
+    role: 'assistant',
+    text: formatBriefingForChat(briefing)
+  });
+}
+
+function startBriefing(reason) {
+  return loadConfig().then((cfg) =>
+    runBriefing({
+      config: cfg,
+      reason,
+      callServer: dispatchToExtension,
+      deliver: deliverBriefingToChat
+    })
+  );
+}
+
 const SLASH_HELP = [
   '/status — PC + Chrome connection',
   '/tabs — list open Chrome tabs',
   '/screenshot — capture the active tab',
   '/apps — apps you can open',
-  '/open <app> — open an app on your PC'
+  '/open <app> — open an app on your PC',
+  '/brief — make a briefing now'
 ].join('\n');
 
 async function runSlashCommand(text) {
@@ -196,6 +237,11 @@ async function runSlashCommand(text) {
         const launched = launchAllowedApp(arg);
         return { text: `Launched ${launched.label} on your PC (pid ${launched.pid ?? 'started'}).` };
       }
+      case '/brief':
+        startBriefing('phone').catch(async (err) => {
+          await appendChatMessage({ conversationId: BRIEFINGS_CONVERSATION_ID, role: 'system', text: `Briefing failed: ${err.message}` });
+        });
+        return { text: 'Making your briefing now… it will appear in 📰 Briefings in a minute or two.' };
       case '/help':
         return { text: SLASH_HELP };
       default:
@@ -204,6 +250,66 @@ async function runSlashCommand(text) {
   } catch (err) {
     return { text: err.message };
   }
+}
+
+async function handleBriefingRoutes(req, res, url) {
+  const parts = url.pathname.split('/').filter(Boolean); // ['api', 'briefings', ...]
+  if (parts[1] === 'sources') {
+    if (req.method === 'GET' && parts.length === 2) {
+      sendJson(res, 200, { ok: true, sources: await listSources() });
+      return true;
+    }
+    if (req.method === 'POST' && parts.length === 2) {
+      const body = await readJsonBody(req);
+      sendJson(res, 200, { ok: true, source: await addSource(body) });
+      return true;
+    }
+    if (req.method === 'POST' && parts.length === 3) {
+      const body = await readJsonBody(req);
+      sendJson(res, 200, { ok: true, source: await updateSource(decodeURIComponent(parts[2]), body) });
+      return true;
+    }
+    if (req.method === 'DELETE' && parts.length === 3) {
+      await removeSource(decodeURIComponent(parts[2]));
+      sendJson(res, 200, { ok: true });
+      return true;
+    }
+    return false;
+  }
+
+  if (req.method === 'GET' && parts.length === 2) {
+    const cfg = await loadConfig();
+    const settings = briefingSettings(cfg);
+    const state = await loadState();
+    sendJson(res, 200, {
+      ok: true,
+      briefings: await listBriefings(Number(url.searchParams.get('limit')) || 30),
+      schedule: { enabled: settings.enabled, times: settings.times, nextRunAt: settings.enabled ? nextRunTime(settings.times) : null },
+      lastRunAt: state.lastRunAt || null,
+      ...briefingStatus()
+    });
+    return true;
+  }
+  if (req.method === 'POST' && parts[2] === 'run') {
+    startBriefing('manual').catch(() => {});
+    sendJson(res, 202, { ok: true, started: true });
+    return true;
+  }
+  if (req.method === 'POST' && parts[2] === 'feedback') {
+    const body = await readJsonBody(req);
+    sendJson(res, 200, { ok: true, story: await addFeedback(body) });
+    return true;
+  }
+  if (req.method === 'GET' && parts.length === 3) {
+    const id = parts[2] === 'latest' ? (await listBriefings(1))[0]?.id : decodeURIComponent(parts[2]);
+    if (!id) {
+      sendJson(res, 404, { ok: false, error: 'No briefings yet.' });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, briefing: await getBriefing(id) });
+    return true;
+  }
+  return false;
 }
 
 const server = http.createServer(async (req, res) => {
@@ -426,6 +532,16 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (url.pathname.startsWith('/api/briefings') || url.pathname.startsWith('/api/sources')) {
+    try {
+      const handled = await handleBriefingRoutes(req, res, url);
+      if (handled) return;
+    } catch (err) {
+      sendJson(res, /not found/i.test(err.message) ? 404 : 400, { ok: false, error: err.message });
+      return;
+    }
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/command') {
     try {
       const body = await readJsonBody(req);
@@ -619,6 +735,9 @@ server.on('upgrade', (req, socket) => {
 });
 
 authToken = await ensureAuthToken();
+if (process.env.CLICKER_DISABLE_SCHEDULER !== '1') {
+  startBriefingScheduler({ getConfig: loadConfig, runScheduled: (slot) => startBriefing(`scheduled ${slot}`) });
+}
 server.listen(PORT, HOST, () => {
   console.log(`[clicker-server] Listening on http://${HOST}:${PORT} (agent: ${describeAgent(config.agent)})`);
   if (HOST !== '127.0.0.1' && HOST !== 'localhost') {
