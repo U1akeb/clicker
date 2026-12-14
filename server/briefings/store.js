@@ -149,6 +149,9 @@ export async function addFeedback({ briefingId, storyId, action }) {
   if (action === 'save' || action === 'unsave') {
     story.saved = action === 'save';
     await saveBriefing(briefing);
+  } else if (action === 'dismiss') {
+    story.dismissed = true;
+    await saveBriefing(briefing);
   }
   const feedback = await readJson('feedback.json', []);
   feedback.push({ action, title: story.title, topic: story.topic, at: new Date().toISOString() });

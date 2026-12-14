@@ -1,0 +1,64 @@
+import 'package:flutter/services.dart';
+
+class NativeBridge {
+  static const _channel = MethodChannel('com.clicker.clicker/native');
+
+  static Future<({String baseUrl, String bearerToken})> loadConfig() async {
+    try {
+      final res = await _channel.invokeMapMethod<String, dynamic>('loadConfig');
+      return (
+        baseUrl: (res?['baseUrl'] ?? '').toString(),
+        bearerToken: (res?['bearerToken'] ?? '').toString(),
+      );
+    } catch (_) {
+      return (baseUrl: '', bearerToken: '');
+    }
+  }
+
+  static Future<void> saveConfig(String baseUrl, String bearerToken) async {
+    try {
+      await _channel.invokeMethod('saveConfig', {
+        'baseUrl': baseUrl,
+        'bearerToken': bearerToken,
+      });
+    } catch (_) {}
+  }
+
+  static Future<({String versionName, int versionCode})> getAppVersion() async {
+    try {
+      final res = await _channel.invokeMapMethod<String, dynamic>('getAppVersion');
+      return (
+        versionName: (res?['versionName'] ?? '1.0.0').toString(),
+        versionCode: (res?['versionCode'] as num?)?.toInt() ?? 1,
+      );
+    } catch (_) {
+      return (versionName: '1.0.0', versionCode: 1);
+    }
+  }
+
+  static Future<String> getCacheDir() async {
+    final path = await _channel.invokeMethod<String>('getCacheDir');
+    return path ?? '/data/local/tmp';
+  }
+
+  static Future<({String abi, List<Map<String, dynamic>> entries})?> getInstalledApkInfo() async {
+    try {
+      final res = await _channel.invokeMapMethod<String, dynamic>('getInstalledApkInfo');
+      if (res == null) return null;
+      final abi = (res['abi'] ?? 'arm64-v8a').toString();
+      final rawEntries = res['entries'] as List<dynamic>? ?? const [];
+      final entries = rawEntries.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      return (abi: abi, entries: entries);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> applyApkPatch(String patchPath, String outPath) async {
+    await _channel.invokeMethod('applyApkPatch', {'patchPath': patchPath, 'outPath': outPath});
+  }
+
+  static Future<void> installApk(String path) async {
+    await _channel.invokeMethod('installApk', {'path': path});
+  }
+}

@@ -94,6 +94,228 @@ class ChatMessage {
   }
 }
 
+String _str(dynamic v, [String fallback = '']) => v == null ? fallback : v.toString();
+int _int(dynamic v) => (v as num?)?.toInt() ?? 0;
+
+class StorySource {
+  StorySource({required this.name, required this.title, required this.url});
+  final String name;
+  final String title;
+  final String url;
+
+  factory StorySource.fromJson(Map<String, dynamic> j) =>
+      StorySource(name: _str(j['name']), title: _str(j['title']), url: _str(j['url']));
+}
+
+class Story {
+  Story({
+    required this.id,
+    required this.title,
+    required this.summary,
+    required this.whyItMatters,
+    required this.importance,
+    required this.topic,
+    required this.sources,
+    required this.image,
+    required this.saved,
+    this.dismissed = false,
+  });
+
+  final String id;
+  final String title;
+  final String summary;
+  final String whyItMatters;
+  final String importance;
+  final String topic;
+  final List<StorySource> sources;
+  final String image;
+  bool saved;
+  bool dismissed;
+
+  factory Story.fromJson(Map<String, dynamic> j) => Story(
+        id: _str(j['id']),
+        title: _str(j['title']),
+        summary: _str(j['summary']),
+        whyItMatters: _str(j['whyItMatters']),
+        importance: _str(j['importance'], 'useful'),
+        topic: _str(j['topic'], 'General'),
+        sources: (j['sources'] as List<dynamic>? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .map(StorySource.fromJson)
+            .toList(),
+        image: _str(j['image']),
+        saved: j['saved'] == true,
+        dismissed: j['dismissed'] == true,
+      );
+}
+
+class Briefing {
+  Briefing({
+    required this.id,
+    required this.createdAt,
+    required this.headline,
+    required this.overview,
+    required this.stories,
+    required this.sourceCount,
+    required this.newItems,
+    required this.errors,
+  });
+
+  final String id;
+  final DateTime createdAt;
+  final String headline;
+  final String overview;
+  final List<Story> stories;
+  final int sourceCount;
+  final int newItems;
+  final List<String> errors;
+
+  factory Briefing.fromJson(Map<String, dynamic> j) {
+    final stats = j['stats'] as Map<String, dynamic>? ?? {};
+    return Briefing(
+      id: _str(j['id']),
+      createdAt: DateTime.tryParse(_str(j['createdAt']))?.toLocal() ?? DateTime.now(),
+      headline: _str(j['headline']),
+      overview: _str(j['overview']),
+      stories: (j['stories'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(Story.fromJson)
+          .toList(),
+      sourceCount: _int(stats['sources']),
+      newItems: _int(stats['newItems']),
+      errors: (j['errors'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map((e) => '${e['source']}: ${e['error']}')
+          .toList(),
+    );
+  }
+}
+
+class BriefingSummary {
+  BriefingSummary({
+    required this.id,
+    required this.createdAt,
+    required this.headline,
+    required this.storyCount,
+    required this.mustKnow,
+    required this.image,
+  });
+
+  final String id;
+  final DateTime createdAt;
+  final String headline;
+  final int storyCount;
+  final int mustKnow;
+  final String image;
+
+  factory BriefingSummary.fromJson(Map<String, dynamic> j) => BriefingSummary(
+        id: _str(j['id']),
+        createdAt: DateTime.tryParse(_str(j['createdAt']))?.toLocal() ?? DateTime.now(),
+        headline: _str(j['headline']),
+        storyCount: _int(j['storyCount']),
+        mustKnow: _int(j['mustKnow']),
+        image: _str(j['image']),
+      );
+}
+
+class BriefingsInfo {
+  BriefingsInfo({
+    required this.briefings,
+    required this.times,
+    required this.enabled,
+    required this.nextRunAt,
+    required this.running,
+    required this.lastError,
+  });
+
+  final List<BriefingSummary> briefings;
+  final List<String> times;
+  final bool enabled;
+  final DateTime? nextRunAt;
+  final bool running;
+  final String lastError;
+}
+
+class FeedSource {
+  FeedSource({
+    required this.id,
+    required this.name,
+    required this.url,
+    required this.focus,
+    required this.mode,
+    required this.enabled,
+  });
+
+  final String id;
+  final String name;
+  final String url;
+  final String focus;
+  final String mode;
+  bool enabled;
+
+  factory FeedSource.fromJson(Map<String, dynamic> j) => FeedSource(
+        id: _str(j['id']),
+        name: _str(j['name']),
+        url: _str(j['url']),
+        focus: _str(j['focus']),
+        mode: _str(j['mode'], 'auto'),
+        enabled: j['enabled'] != false,
+      );
+}
+
+class PcApp {
+  PcApp({required this.id, required this.label});
+  final String id;
+  final String label;
+}
+
+class Overview {
+  Overview({
+    required this.pcName,
+    required this.platform,
+    required this.uptime,
+    required this.cpuPercent,
+    required this.memPercent,
+    required this.chromeConnected,
+    required this.agentLabel,
+    required this.userName,
+    required this.latestBriefing,
+    required this.nextBriefingAt,
+    required this.briefingRunning,
+  });
+
+  final String pcName;
+  final String platform;
+  final Duration uptime;
+  final int cpuPercent;
+  final int memPercent;
+  final bool chromeConnected;
+  final String agentLabel;
+  final String userName;
+  final BriefingSummary? latestBriefing;
+  final DateTime? nextBriefingAt;
+  final bool briefingRunning;
+
+  factory Overview.fromJson(Map<String, dynamic> j) {
+    final pc = j['pc'] as Map<String, dynamic>? ?? {};
+    final briefings = j['briefings'] as Map<String, dynamic>? ?? {};
+    final latest = briefings['latest'];
+    return Overview(
+      pcName: _str(pc['name'], 'My PC'),
+      platform: _str(pc['platform']),
+      uptime: Duration(seconds: _int(pc['uptimeSec'])),
+      cpuPercent: _int(pc['cpuPercent']),
+      memPercent: _int(pc['memPercent']),
+      chromeConnected: (j['chrome'] as Map<String, dynamic>?)?['connected'] == true,
+      agentLabel: _str((j['agent'] as Map<String, dynamic>?)?['label'], 'No agent'),
+      userName: _str((j['user'] as Map<String, dynamic>?)?['name']),
+      latestBriefing: latest is Map<String, dynamic> ? BriefingSummary.fromJson(latest) : null,
+      nextBriefingAt: DateTime.tryParse(_str(briefings['nextRunAt']))?.toLocal(),
+      briefingRunning: briefings['running'] == true,
+    );
+  }
+}
+
 class ClickerApi {
   ClickerApi({
     this.baseUrl = 'http://127.0.0.1:3847',
@@ -303,5 +525,92 @@ class ClickerApi {
       client.close(force: true);
     }
   }
-}
+  bool get isConfigured => baseUrl.trim().isNotEmpty && bearerToken.trim().isNotEmpty;
 
+  Future<Overview> fetchOverview() async {
+    return Overview.fromJson(await _request('GET', '/api/overview'));
+  }
+
+  Future<BriefingsInfo> fetchBriefings({int limit = 30}) async {
+    final res = await _request('GET', '/api/briefings?limit=$limit');
+    final schedule = res['schedule'] as Map<String, dynamic>? ?? {};
+    final lastError = res['lastError'] as Map<String, dynamic>?;
+    return BriefingsInfo(
+      briefings: (res['briefings'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(BriefingSummary.fromJson)
+          .toList(),
+      times: (schedule['times'] as List<dynamic>? ?? []).map((t) => t.toString()).toList(),
+      enabled: schedule['enabled'] != false,
+      nextRunAt: DateTime.tryParse(_str(schedule['nextRunAt']))?.toLocal(),
+      running: res['running'] == true,
+      lastError: _str(lastError?['message']),
+    );
+  }
+
+  Future<Briefing> fetchBriefing(String id) async {
+    final res = await _request('GET', '/api/briefings/${Uri.encodeComponent(id)}');
+    return Briefing.fromJson(res['briefing'] as Map<String, dynamic>);
+  }
+
+  Future<void> runBriefingNow() async {
+    await _request('POST', '/api/briefings/run');
+  }
+
+  Future<void> sendStoryFeedback(String briefingId, String storyId, String action) async {
+    await _request('POST', '/api/briefings/feedback', body: {
+      'briefingId': briefingId,
+      'storyId': storyId,
+      'action': action,
+    });
+  }
+
+  Future<List<FeedSource>> fetchSources() async {
+    final res = await _request('GET', '/api/sources');
+    return (res['sources'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(FeedSource.fromJson)
+        .toList();
+  }
+
+  Future<FeedSource> addSource({
+    required String url,
+    String? name,
+    String focus = '',
+    bool browser = false,
+  }) async {
+    final res = await _request('POST', '/api/sources', body: {
+      'url': url,
+      if (name != null && name.isNotEmpty) 'name': name,
+      'focus': focus,
+      'mode': browser ? 'browser' : 'auto',
+    });
+    return FeedSource.fromJson(res['source'] as Map<String, dynamic>);
+  }
+
+  Future<void> updateSource(String id, Map<String, dynamic> patch) async {
+    await _request('POST', '/api/sources/${Uri.encodeComponent(id)}', body: patch);
+  }
+
+  Future<void> removeSource(String id) async {
+    await _request('DELETE', '/api/sources/${Uri.encodeComponent(id)}');
+  }
+
+  Future<List<PcApp>> fetchApps() async {
+    final res = await _request('GET', '/api/apps');
+    return (res['apps'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map((a) => PcApp(id: _str(a['id']), label: _str(a['label'])))
+        .toList();
+  }
+
+  Future<String> launchApp(String id) async {
+    final res = await _request('POST', '/api/launch', body: {'app': id});
+    return _str(res['label'], id);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchTabs() async {
+    final res = await runCommand('list_tabs');
+    return (res as List<dynamic>? ?? []).whereType<Map<String, dynamic>>().toList();
+  }
+}

@@ -58,6 +58,7 @@ Commands:
   agent                          Show the current agent and which agents are installed
   agent set <type> [--cwd DIR]   Use an agent: ${Object.keys(AGENT_PRESETS).join(', ')}, antigravity, none
   agent set command -- <argv…>   Use any command; {prompt} is replaced by the task text
+  pair [--url URL]               Show a QR code to connect the phone app
   remote-info                    Show how to connect the phone app
   brief <command>                Briefings from websites you follow (run 'clicker brief help')
   mcp                            Run Clicker as an MCP server (for AI agents)
@@ -66,6 +67,22 @@ Commands:
 }
 
 const CLICKER_BIN = fileURLToPath(import.meta.url);
+
+// Finds the address the phone can use: saved public URL, or the current Cloudflare quick tunnel.
+function detectPublicUrl(config) {
+  if (config.server.publicUrl) return config.server.publicUrl;
+  try {
+    const log = execFileSync('journalctl', ['--user', '-u', 'clicker-tunnel', '--no-pager', '-o', 'cat', '-n', '400'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    });
+    const urls = log.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/g);
+    if (urls) return urls[urls.length - 1];
+  } catch {
+    // No systemd tunnel service on this machine
+  }
+  return '';
+}
 
 const BRIEF_HELP = `Usage: clicker brief <command>
 
@@ -322,7 +339,8 @@ async function main() {
       out: { type: 'string' },
       conversation: { type: 'string' },
       image: { type: 'string' },
-      rotate: { type: 'boolean', default: false }
+      rotate: { type: 'boolean', default: false },
+      url: { type: 'string' }
     }
   });
 
@@ -506,6 +524,19 @@ async function main() {
         console.error('New key created. Restart the server, then update the extension and phone app.');
       }
       console.log(token);
+      break;
+    }
+    case 'pair': {
+      const config = await loadConfig();
+      const url = (values.url || detectPublicUrl(config)).replace(/\/+$/, '');
+      if (!url) {
+        throw new Error('No public address found. Start a tunnel (cloudflared tunnel --url http://127.0.0.1:3847) or pass --url https://...');
+      }
+      const key = await ensureAuthToken();
+      const link = `clicker://pair?u=${encodeURIComponent(url)}&k=${key}`;
+      const { encodeQr, renderQrTerminal } = await import('../lib/qr.js');
+      console.log(renderQrTerminal(encodeQr(link)));
+      console.log(`\nScan this with the Clicker app (Settings → Scan QR to connect).\nAddress: ${url}`);
       break;
     }
     case 'remote-info': {

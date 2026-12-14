@@ -2,6 +2,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FrameDecoder, computeAcceptKey, encodeFrame } from './ws-codec.js';
@@ -529,6 +530,40 @@ const server = http.createServer(async (req, res) => {
     } catch (err) {
       sendJson(res, 400, { ok: false, error: err.message });
     }
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/overview') {
+    const cfg = await loadConfig();
+    const settings = briefingSettings(cfg);
+    const [latest] = await listBriefings(1);
+    const [load1] = os.loadavg();
+    sendJson(res, 200, {
+      ok: true,
+      pc: {
+        name: os.hostname(),
+        platform: `${os.type()} ${os.release()}`,
+        uptimeSec: Math.round(os.uptime()),
+        cpuPercent: Math.min(100, Math.round((load1 / os.cpus().length) * 100)),
+        memPercent: Math.round((1 - os.freemem() / os.totalmem()) * 100)
+      },
+      chrome: { connected: isExtensionConnected() },
+      agent: { type: cfg.agent.type, label: describeAgent(cfg.agent) },
+      user: { name: settings.name || '' },
+      briefings: {
+        latest: latest || null,
+        nextRunAt: settings.enabled ? nextRunTime(settings.times) : null,
+        ...briefingStatus()
+      }
+    });
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/apps') {
+    sendJson(res, 200, {
+      ok: true,
+      apps: Object.entries(ALLOWED_APPS).map(([id, app]) => ({ id, label: app.label }))
+    });
     return;
   }
 
