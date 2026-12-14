@@ -113,6 +113,11 @@ class ScreenShare {
     }
   }
 
+  /** Sends a status message (e.g. "a text box was focused") to everyone watching. */
+  broadcast(msg) {
+    for (const viewer of this.viewers) viewer.status(msg);
+  }
+
   input(event) {
     if (this.child && event && typeof event.t === 'string' && event.t !== 'stop') {
       this.child.stdin.write(`${JSON.stringify(event)}\n`);

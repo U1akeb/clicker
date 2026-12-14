@@ -927,6 +927,33 @@
     return { ok: true };
   }
 
+  // Tell Pocket PC when a text box gets focus, so a phone viewing the screen can open its keyboard.
+  const TEXT_INPUT_TYPES = new Set(['', 'text', 'search', 'email', 'url', 'tel', 'password', 'number']);
+  const describeField = (el) => {
+    if (!el || el === document.body) return null;
+    if (el.isContentEditable) return { password: false, multiline: true };
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA') return { password: false, multiline: true };
+    if (tag === 'INPUT' && TEXT_INPUT_TYPES.has((el.getAttribute('type') || '').toLowerCase()) && !el.readOnly && !el.disabled) {
+      return { password: el.type === 'password', multiline: false };
+    }
+    if (el.getAttribute('role') === 'textbox' || el.getAttribute('role') === 'searchbox') return { password: false, multiline: false };
+    return null;
+  };
+  let lastFocusReport = '';
+  const reportFocus = () => {
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    const field = describeField(el);
+    const report = JSON.stringify({ editable: Boolean(field), ...(field || {}) });
+    if (report === lastFocusReport) return;
+    lastFocusReport = report;
+    chrome.runtime.sendMessage({ type: 'CLICKER_FOCUS', payload: JSON.parse(report) }).catch(() => {});
+  };
+  document.addEventListener('focusin', reportFocus, true);
+  // focusout fires before the next element gets focus; wait a tick to see where focus went.
+  document.addEventListener('focusout', () => setTimeout(reportFocus, 0), true);
+
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       try {

@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:SG;src:url(../public/fonts/SpaceGrotesk-700.ttf);font-weight:700}
+@font-face{font-family:SG;src:url(../public/fonts/SpaceGrotesk-500.ttf);font-weight:500}
+*{box-sizing:border-box}html,body{margin:0;width:1200px;height:630px;background:#07080d;overflow:hidden;font-family:SG,sans-serif;color:#edeff7}
+.a{position:absolute;border-radius:50%;filter:blur(90px)}
+.a1{width:620px;height:620px;right:-80px;top:-40px;background:#8b5cff;opacity:.38}
+.a2{width:520px;height:520px;right:260px;top:260px;background:#22e1ff;opacity:.22}
+.a3{width:420px;height:420px;left:-160px;bottom:-220px;background:#ff4d8d;opacity:.16}
+.grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:48px 48px;mask-image:radial-gradient(ellipse at 30% 50%,#000 10%,transparent 75%)}
+canvas{position:absolute;right:20px;top:35px}
+.w{position:absolute;left:76px;top:70px;width:640px}
+.brand{display:flex;align-items:center;gap:14px;font-weight:700;font-size:34px;letter-spacing:-.5px}
+.brand img{width:58px;height:58px}
+h1{font-size:92px;line-height:.98;letter-spacing:-3.5px;margin:74px 0 0;font-weight:700}
+h1 span{background:linear-gradient(120deg,#22e1ff,#8b5cff);-webkit-background-clip:text;color:transparent}
+p{font-size:29px;line-height:1.35;color:#aab0c6;margin:30px 0 0;font-weight:500;width:560px}
+.chips{position:absolute;left:76px;bottom:62px;display:flex;gap:12px}
+.chips b{font-weight:500;font-size:21px;padding:10px 20px;border-radius:99px;border:1.5px solid rgba(255,255,255,.16);background:rgba(14,16,24,.7);color:#edeff7}
+.chips b i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:10px;vertical-align:2px}
+</style></head><body>
+<div class="a a1"></div><div class="a a2"></div><div class="a a3"></div><div class="grid"></div>
+<canvas id="c" width="560" height="560"></canvas>
+<div class="w">
+  <div class="brand"><img src="../public/img/logo.svg">Pocket PC</div>
+  <h1>Your PC,<br><span>in your pocket.</span></h1>
+  <p>Control your computer, browser and AI agent from your phone.</p>
+</div>
+<div class="chips"><b><i style="background:#22e1ff;box-shadow:0 0 12px #22e1ff"></i>Live screen</b><b><i style="background:#3dffa2;box-shadow:0 0 12px #3dffa2"></i>AI agent</b><b><i style="background:#ffc23d;box-shadow:0 0 12px #ffc23d"></i>Daily briefings</b></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),N=900,R=215,cx=280,cy=280,pts=[];
+const rot=(p,ay,ax)=>{let[x0,y0,z0]=p;let x1=x0*Math.cos(ay)+z0*Math.sin(ay),z1=-x0*Math.sin(ay)+z0*Math.cos(ay);let y1=y0*Math.cos(ax)-z1*Math.sin(ax),z2=y0*Math.sin(ax)+z1*Math.cos(ax);return[x1,y1,z2]};
+for(let i=0;i<N;i++){const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),t=i*Math.PI*(3-Math.sqrt(5));pts.push(rot([Math.cos(t)*r,y,Math.sin(t)*r],.6,-.35))}
+let s=7;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
+x.globalCompositeOperation='lighter';
+for(let i=0;i<N;i++){for(let k=0;k<2;k++){const j=Math.floor(rnd()*N);const a=pts[i],b=pts[j];const d=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);if(d<.22&&d>0){const z=(a[2]+b[2])/2;x.strokeStyle=`rgba(120,150,255,${.10+.22*(z+1)/2})`;x.lineWidth=1;x.beginPath();x.moveTo(cx+a[0]*R,cy+a[1]*R);x.lineTo(cx+b[0]*R,cy+b[1]*R);x.stroke()}}}
+for(const p of pts){const z=(p[2]+1)/2,px=cx+p[0]*R,py=cy+p[1]*R,t=(p[0]+1)/2;const col=`${Math.round(34+105*t)},${Math.round(225-133*t)},255`;x.fillStyle=`rgba(${col},${.18+.8*z})`;x.shadowColor=`rgba(${col},.9)`;x.shadowBlur=z>.6?10:0;x.beginPath();x.arc(px,py,.8+2.3*z,0,7);x.fill()}
+x.shadowBlur=0;const g=x.createRadialGradient(cx,cy,0,cx,cy,R*.9);g.addColorStop(0,'rgba(139,92,255,.35)');g.addColorStop(1,'rgba(139,92,255,0)');x.fillStyle=g;x.beginPath();x.arc(cx,cy,R,0,7);x.fill();
+// orbit + moons
+x.strokeStyle='rgba(255,255,255,.16)';x.lineWidth=1.2;x.beginPath();x.ellipse(cx,cy,268,92,-.42,0,7);x.stroke();
+for(const[a,col,r] of [[.5,'#3dffa2',8],[2.3,'#ffc23d',7],[5.4,'#ff4d8d',6]]){const ex=Math.cos(a)*268,ey=Math.sin(a)*92,px=cx+ex*Math.cos(-.42)-ey*Math.sin(-.42),py=cy+ex*Math.sin(-.42)+ey*Math.cos(-.42);x.shadowColor=col;x.shadowBlur=22;x.fillStyle=col;x.beginPath();x.arc(px,py,r,0,7);x.fill()}
+</script></body></html>

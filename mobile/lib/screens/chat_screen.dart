@@ -226,6 +226,67 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  Widget _approvalCard(ChatMessage msg) {
+    final approval = msg.approval!;
+    final pending = approval.state == 'pending';
+    final approved = approval.state == 'approved';
+    final color = pending ? Neon.amber : (approved ? Neon.lime : Neon.pink);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Neon.surfaceHigh,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: pending ? 0.7 : 0.35)),
+        boxShadow: pending ? Neon.glow(Neon.amber, strength: 0.18, blur: 22) : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(pending ? Icons.front_hand_rounded : (approved ? Icons.check_circle_rounded : Icons.cancel_rounded), size: 16, color: color),
+              const SizedBox(width: 7),
+              Text(
+                pending ? 'WAITING FOR YOUR OK' : (approved ? 'YOU APPROVED' : 'YOU SAID NO'),
+                style: TextStyle(fontFamily: Neon.display, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: color),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(approval.title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, height: 1.3)),
+          if (approval.details.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(approval.details, style: const TextStyle(fontSize: 13, height: 1.4, color: Neon.textMuted)),
+          ],
+          if (pending) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: Neon.lime, foregroundColor: Neon.bg, padding: const EdgeInsets.symmetric(vertical: 12)),
+                    onPressed: () => _approve(msg.id, true),
+                    icon: const Icon(Icons.check_rounded, size: 19),
+                    label: const Text('Yes, do it'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(foregroundColor: Neon.pink, side: const BorderSide(color: Neon.pink), padding: const EdgeInsets.symmetric(vertical: 12)),
+                    onPressed: () => _approve(msg.id, false),
+                    icon: const Icon(Icons.close_rounded, size: 19),
+                    label: const Text('No'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Future<void> _approve(String id, bool approved) async {
     try {
       await widget.api.resolveApproval(id, approved);
@@ -572,57 +633,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 ],
                 if (msg.approval != null) ...[
                   const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Neon.surfaceHigh,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Neon.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          msg.approval!.title,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        if (msg.approval!.details.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            msg.approval!.details,
-                            style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
-                          ),
-                        ],
-                        const SizedBox(height: 8),
-                        if (msg.approval!.state == 'pending')
-                          Row(
-                            children: [
-                              FilledButton.icon(
-                                onPressed: () => _approve(msg.id, true),
-                                icon: const Icon(Icons.check, size: 18),
-                                label: const Text('Approve'),
-                              ),
-                              const SizedBox(width: 8),
-                              OutlinedButton.icon(
-                                onPressed: () => _approve(msg.id, false),
-                                icon: const Icon(Icons.close, size: 18),
-                                label: const Text('Reject'),
-                              ),
-                            ],
-                          )
-                        else
-                          Text(
-                            'Status: ${msg.approval!.state.toUpperCase()}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: msg.approval!.state == 'approved'
-                                  ? Neon.cyan
-                                  : cs.error,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+                  _approvalCard(msg),
                 ],
                 if (msg.text.isNotEmpty) ...[
                   const SizedBox(height: 6),

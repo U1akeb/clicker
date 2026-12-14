@@ -1,4 +1,5 @@
-Updates continue where they stopped instead of starting over
-If the connection drops, the download retries by itself
-Updates also come from the website, even when your PC is off
-Finds your PC by itself when its address changes
+Live screen fixed: it now shows your PC smoothly, even on slow connections
+Slide one finger to scroll; the page follows your finger
+Pinch with two fingers to zoom, slide with two fingers to look around
+Tap a text box on your PC and your phone keyboard opens and types into it
+Hold to right-click, hold then move to drag

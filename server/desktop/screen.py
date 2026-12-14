@@ -18,6 +18,15 @@ import gi
 gi.require_version("Gst", "1.0")
 from gi.repository import Gio, GLib, Gst  # noqa: E402
 
+try:
+    gi.require_version("Atspi", "2.0")
+    from gi.repository import Atspi  # noqa: E402
+except (ValueError, ImportError):
+    Atspi = None
+
+# Roles that take typed text (GTK4 text views don't always set the EDITABLE state, so check roles too).
+TEXT_ROLES = {"text", "entry", "password text", "terminal", "document text", "editbar", "spin button", "paragraph"}
+
 BTN = {"left": 272, "right": 273, "middle": 274}
 KEYS = {
     "Enter": 0xFF0D, "Backspace": 0xFF08, "Tab": 0xFF09, "Escape": 0xFF1B, "Delete": 0xFFFF, "Space": 0x20,
@@ -145,6 +154,15 @@ class Screen:
             self.notify("NotifyPointerMotionRelative", "(dd)", float(msg["dx"]), float(msg["dy"]))
         elif t in ("down", "up"):
             self.notify("NotifyPointerButton", "(ib)", BTN.get(msg.get("b", "left"), 272), t == "down")
+        elif t == "swipe":
+            # Smooth scrolling. dx/dy are screen pixels the content should move.
+            # "Continuous" source works in both Wayland apps and Chrome (which ignores the "finger" source);
+            # one unit scrolls about 12 px (measured in Chrome, where 10 units = one wheel notch).
+            flags = 8
+            if msg.get("end"):
+                self.notify("NotifyPointerAxis", "(ddu)", 0.0, 0.0, flags | 1)
+            else:
+                self.notify("NotifyPointerAxis", "(ddu)", float(msg.get("dx", 0)) / 12, float(msg.get("dy", 0)) / 12, flags)
         elif t == "scroll":
             if msg.get("dy"):
                 self.notify("NotifyPointerAxisDiscrete", "(ui)", 0, int(msg["dy"]))
@@ -194,8 +212,42 @@ class Screen:
             pass
         self.loop.quit()
 
+    def watch_focus(self):
+        """Reports when a text box gets or loses focus on the PC, so the phone can open its keyboard."""
+        if Atspi is None:
+            return
+        try:
+            Atspi.init()
+            self.focus_listener = Atspi.EventListener.new(self.on_focus)
+            self.focus_listener.register("object:state-changed:focused")
+        except Exception:  # noqa: BLE001
+            pass
+
+    def on_focus(self, event):
+        try:
+            if not event.detail1:
+                return
+            acc = event.source
+            states = acc.get_state_set()
+            role = acc.get_role_name() or ""
+            editable = states.contains(Atspi.StateType.EDITABLE) or role in TEXT_ROLES
+            if role == "paragraph" and not states.contains(Atspi.StateType.EDITABLE):
+                editable = False
+            app = acc.get_application()
+            status(
+                event="textFocus",
+                source="desktop",
+                editable=bool(editable),
+                app=(app.get_name() if app else "") or "",
+                password=role == "password text",
+                multiline=states.contains(Atspi.StateType.MULTI_LINE),
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
     def run(self):
         self.start()
+        self.watch_focus()
         threading.Thread(target=self.read_input, daemon=True).start()
         self.loop.run()
 

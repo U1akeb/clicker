@@ -16,7 +16,20 @@ const clearLogsBtn = document.getElementById('clear-logs-btn');
 const logList = document.getElementById('log-list');
 const emptyLogs = document.getElementById('empty-logs');
 
+const heroTitle = document.getElementById('hero-title');
+const heroSub = document.getElementById('hero-sub');
+const pageTitle = document.getElementById('page-title');
+const pageHost = document.getElementById('page-host');
+const pageLetter = document.getElementById('page-letter');
+const followBtn = document.getElementById('follow-btn');
+const sourceList = document.getElementById('source-list');
+const sourceCount = document.getElementById('source-count');
+const sourcesNote = document.getElementById('sources-note');
+
 let feedbackTimer = null;
+let api = { base: '', key: '' };
+let sources = [];
+let currentPage = null;
 
 function showFeedback(text) {
   clearTimeout(feedbackTimer);
@@ -52,19 +65,33 @@ function renderState({ settings, session, logs }) {
     return;
   }
 
-  statusBadge.classList.remove('connected', 'paused');
-  if (settings.paused) {
+  const mode = settings.paused ? 'paused' : session.connected ? 'connected' : 'offline';
+  document.body.classList.remove('connected', 'paused', 'offline');
+  document.body.classList.add(mode);
+  pauseBtn.textContent = settings.paused ? 'Resume' : 'Pause';
+  if (mode === 'paused') {
     statusBadge.textContent = 'Paused';
-    statusBadge.classList.add('paused');
-    pauseBtn.textContent = 'Resume';
-  } else if (session.connected) {
+    heroTitle.textContent = 'Paused';
+    heroSub.textContent = 'Nothing can control Chrome until you press Resume.';
+  } else if (mode === 'connected') {
     statusBadge.textContent = 'Connected';
-    statusBadge.classList.add('connected');
-    pauseBtn.textContent = 'Pause';
+    heroTitle.textContent = 'Connected to your PC';
+    heroSub.textContent = 'Your phone and your agent can use this browser.';
+  } else if (session.authError || !settings.authKey) {
+    statusBadge.textContent = 'Needs key';
+    heroTitle.textContent = 'Add your key';
+    heroSub.textContent = 'Open Settings below and paste your Pocket PC key.';
+    document.querySelector('.settings').open = true;
   } else {
-    statusBadge.textContent = session.authError ? 'Needs key' : 'Disconnected';
-    pauseBtn.textContent = 'Pause';
+    statusBadge.textContent = 'Not connected';
+    heroTitle.textContent = 'Not connected';
+    heroSub.textContent = 'Pocket PC is not running on this computer. Start it, then press Reconnect.';
   }
+
+  const base = httpBase(settings.wsUrl);
+  const changed = base !== api.base || (settings.authKey || '') !== api.key;
+  api = { base, key: settings.authKey || '' };
+  if (changed || (mode === 'connected' && !sources.length)) loadSources();
   authErrorLine.hidden = !session.authError;
   authErrorLine.textContent = session.authError || '';
 
@@ -83,6 +110,158 @@ function renderState({ settings, session, logs }) {
     renderLogs(logs);
   }
 }
+
+function httpBase(wsUrl) {
+  try {
+    const u = new URL(wsUrl || 'ws://127.0.0.1:3847/ws');
+    return `${u.protocol === 'wss:' ? 'https:' : 'http:'}//${u.host}`;
+  } catch {
+    return '';
+  }
+}
+
+async function server(method, path, body) {
+  if (!api.base || !api.key) throw new Error('Add your Pocket PC key in Settings first.');
+  const res = await fetch(api.base + path, {
+    method,
+    headers: { Authorization: `Bearer ${api.key}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) throw new Error(data.error || `Pocket PC answered ${res.status}.`);
+  return data;
+}
+
+const hostOf = (url) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+};
+
+const TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+
+function renderSources() {
+  sourceList.replaceChildren();
+  const on = sources.filter((s) => s.enabled !== false).length;
+  sourceCount.textContent = sources.length ? `${on} of ${sources.length} on` : '';
+  for (const source of sources) {
+    const li = document.createElement('li');
+    li.className = `source-item${source.enabled === false ? ' off' : ''}`;
+
+    const info = document.createElement('div');
+    info.className = 'source-info';
+    const name = document.createElement('span');
+    name.className = 'source-name';
+    name.textContent = source.name;
+    const host = document.createElement('span');
+    host.className = 'source-host';
+    host.textContent = hostOf(source.url);
+    info.append(name, host);
+
+    const toggle = document.createElement('label');
+    toggle.className = 'switch';
+    toggle.title = 'Include in briefings';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = source.enabled !== false;
+    box.setAttribute('aria-label', `Include ${source.name} in briefings`);
+    box.addEventListener('change', async () => {
+      try {
+        await server('POST', `/api/sources/${encodeURIComponent(source.id)}`, { enabled: box.checked });
+        source.enabled = box.checked;
+      } catch (err) {
+        box.checked = !box.checked;
+        showFeedback(err.message);
+      }
+      renderSources();
+    });
+    toggle.append(box, document.createElement('i'));
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'icon-btn';
+    remove.title = 'Remove';
+    remove.setAttribute('aria-label', `Remove ${source.name}`);
+    remove.innerHTML = TRASH_ICON;
+    remove.addEventListener('click', async () => {
+      try {
+        await server('DELETE', `/api/sources/${encodeURIComponent(source.id)}`);
+        sources = sources.filter((s) => s.id !== source.id);
+        renderSources();
+      } catch (err) {
+        showFeedback(err.message);
+      }
+    });
+
+    li.append(info, toggle, remove);
+    sourceList.appendChild(li);
+  }
+  renderPage();
+}
+
+async function loadSources() {
+  if (!api.key) {
+    sources = [];
+    sourcesNote.hidden = false;
+    sourcesNote.textContent = 'Add your key in Settings to manage what your briefings follow.';
+    renderSources();
+    return;
+  }
+  try {
+    sources = (await server('GET', '/api/sources')).sources || [];
+    sourcesNote.hidden = sources.length > 0;
+    sourcesNote.textContent = 'You follow no sites yet. Open one and press the button above.';
+  } catch (err) {
+    sourcesNote.hidden = false;
+    sourcesNote.textContent = /fetch/i.test(err.message) ? 'Start Pocket PC on this computer to see your sources.' : err.message;
+  }
+  renderSources();
+}
+
+function renderPage() {
+  const host = currentPage ? hostOf(currentPage.url) : '';
+  const usable = Boolean(host) && /^https?:/.test(currentPage.url);
+  pageTitle.textContent = usable ? currentPage.title || host : 'Open a website';
+  pageHost.textContent = usable ? host : 'Then you can follow it from here.';
+  pageLetter.textContent = usable ? host[0].toUpperCase() : '•';
+  const followed = usable && sources.some((s) => hostOf(s.url) === host);
+  followBtn.disabled = !usable || followed || !api.key;
+  followBtn.classList.toggle('done', followed);
+  followBtn.textContent = followed ? 'In your briefings' : 'Follow this site in my briefings';
+}
+
+async function refreshPage() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    currentPage = tab ? { url: tab.url || '', title: tab.title || '' } : null;
+  } catch {
+    currentPage = null;
+  }
+  renderPage();
+}
+
+followBtn.addEventListener('click', async () => {
+  if (!currentPage) return;
+  followBtn.disabled = true;
+  try {
+    const { source } = await server('POST', '/api/sources', { url: currentPage.url, name: hostOf(currentPage.url) });
+    sources.push(source);
+    sourcesNote.hidden = true;
+    showFeedback(`Added. Your next briefing will include ${source.name}.`);
+  } catch (err) {
+    showFeedback(err.message);
+  }
+  renderSources();
+});
+
+chrome.tabs.onActivated.addListener(refreshPage);
+chrome.tabs.onUpdated.addListener((_id, change, tab) => {
+  if (tab.active && (change.url || change.title)) refreshPage();
+});
+chrome.windows.onFocusChanged.addListener(refreshPage);
+refreshPage();
 
 async function sendBg(type, payload = {}) {
   const res = await chrome.runtime.sendMessage({ type, payload });

@@ -838,9 +838,19 @@ screenShare.onChange = (active) => {
 function handleDesktopSocket(req, socket, url) {
   const ws = acceptWebSocket(req, socket);
   if (!ws) return;
+  // Flow control: at most 2 frames on their way; the phone acks each frame once it is on screen.
+  // A slow phone or connection then always gets the newest picture instead of a growing queue.
+  let inFlight = 0;
+  let waiting = null;
+  const push = (jpeg) => {
+    inFlight += 1;
+    ws.sendBinary(jpeg);
+  };
   const viewer = {
-    // On a slow connection, skip frames instead of queueing old ones.
-    frame: (jpeg) => ws.backlog < 300_000 && ws.sendBinary(jpeg),
+    frame: (jpeg) => {
+      if (inFlight < 2 && ws.backlog < 400_000) push(jpeg);
+      else waiting = jpeg;
+    },
     status: (msg) => ws.sendJson(msg)
   };
   screenShare.addViewer(viewer, url.searchParams.get('quality') || 'medium');
@@ -851,7 +861,14 @@ function handleDesktopSocket(req, socket, url) {
     } catch {
       return;
     }
-    if (msg.t === 'quality') screenShare.setQuality(msg.level);
+    if (msg.t === 'ack') {
+      inFlight = Math.max(0, inFlight - 1);
+      if (waiting && inFlight < 2) {
+        const next = waiting;
+        waiting = null;
+        push(next);
+      }
+    } else if (msg.t === 'quality') screenShare.setQuality(msg.level);
     else screenShare.input(msg);
   });
   ws.onClose(() => screenShare.removeViewer(viewer));
@@ -1006,6 +1023,9 @@ server.on('upgrade', (req, socket) => {
 
       if (msg.type === 'ping') {
         sendJsonFrame({ type: 'pong', ts: Date.now() });
+      } else if (msg.type === 'focus') {
+        // Chrome reports when a text box in the page gains or loses focus; the phone opens its keyboard.
+        screenShare.broadcast({ event: 'textFocus', source: 'chrome', editable: Boolean(msg.editable), password: Boolean(msg.password), multiline: Boolean(msg.multiline), app: 'Google Chrome' });
       } else if (msg.type === 'response' && msg.id) {
         const entry = pending.get(msg.id);
         if (!entry) continue;

@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 import '../api/clicker_api.dart';
 import '../theme.dart';
 import '../widgets/neon.dart';
+import 'apps_screen.dart';
+import 'remote_screen.dart';
+import 'terminal_screen.dart';
 
 class ControlScreen extends StatefulWidget {
   const ControlScreen({super.key, required this.api, required this.isActive});
@@ -33,7 +36,8 @@ class _ControlScreenState extends State<ControlScreen> {
   double _dragDy = 0;
   final _typeCtrl = TextEditingController();
   Timer? _liveTimer;
-  List<PcApp> _apps = [];
+  List<DesktopApp> _apps = [];
+  bool _appsLoaded = false;
   List<Map<String, dynamic>> _tabs = [];
   String? _error;
 
@@ -64,7 +68,7 @@ class _ControlScreenState extends State<ControlScreen> {
   Future<void> _loadLists() async {
     if (!widget.api.isConfigured) return;
     try {
-      final apps = await widget.api.fetchApps();
+      final apps = await widget.api.fetchDesktopApps();
       List<Map<String, dynamic>> tabs = [];
       try {
         tabs = await widget.api.fetchTabs();
@@ -72,6 +76,7 @@ class _ControlScreenState extends State<ControlScreen> {
       if (!mounted) return;
       setState(() {
         _apps = apps;
+        _appsLoaded = true;
         _tabs = tabs;
         _error = null;
       });
@@ -169,14 +174,28 @@ class _ControlScreenState extends State<ControlScreen> {
 
   void _sendKey(String key) => _pageAction('key', {'key': key});
 
-  Future<void> _launch(PcApp app) async {
+  Future<void> _appAction(DesktopApp app, bool open) async {
     HapticFeedback.mediumImpact();
     try {
-      final label = await widget.api.launchApp(app.id);
-      if (mounted) toast(context, 'Opening $label on your PC');
+      if (open) {
+        await widget.api.launchDesktopApp(app.id);
+      } else {
+        await widget.api.closeDesktopApp(app.id);
+      }
+      if (!mounted) return;
+      setState(() => app.running = open);
+      toast(context, open ? 'Opening ${app.name} on your PC' : 'Closed ${app.name}');
+      // The PC needs a moment before it reports the app as started or gone.
+      Future<void>.delayed(const Duration(seconds: 3), () => mounted ? _loadLists() : null);
     } catch (e) {
       if (mounted) toast(context, errorText(e));
     }
+  }
+
+  void _open(Widget screen) {
+    HapticFeedback.lightImpact();
+    _setLive(false);
+    Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => screen)).then((_) => mounted ? _loadLists() : null);
   }
 
   Future<void> _activateTab(Map<String, dynamic> tab) async {
@@ -224,14 +243,22 @@ class _ControlScreenState extends State<ControlScreen> {
                 padding: const EdgeInsets.fromLTRB(4, 4, 4, 14),
                 child: Text('See and drive your PC from here.', style: Theme.of(context).textTheme.bodySmall),
               ),
-              _liveView(),
+              _screenCard(),
+              const SizedBox(height: 10),
+              _terminalCard(),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 10, left: 4),
                   child: Text(_error!, style: const TextStyle(color: Neon.pink, fontSize: 13)),
                 ),
-              const SectionHeader('Open an app'),
+              SectionHeader(
+                'Apps',
+                action: _apps.isEmpty ? null : 'All ${_apps.length}',
+                onAction: () => _open(AppsScreen(api: widget.api, apps: _apps, onAction: _appAction)),
+              ),
               _appsGrid(),
+              const SectionHeader('Chrome'),
+              _liveView(),
               SectionHeader('Chrome tabs (${_tabs.length})', action: 'Refresh', onAction: _loadLists),
               ..._tabs.take(30).map(_tabTile),
               const SectionHeader('Tools'),
@@ -467,51 +494,112 @@ class _ControlScreenState extends State<ControlScreen> {
     );
   }
 
-  static const _appIcons = {
-    'chrome': Icons.public_rounded,
-    'code': Icons.code_rounded,
-    'terminal': Icons.terminal_rounded,
-    'files': Icons.folder_rounded,
-    'antigravity': Icons.rocket_launch_rounded,
-  };
-
-  static const _appColors = [Neon.cyan, Neon.violet, Neon.lime, Neon.amber, Neon.pink];
-
-  Widget _appsGrid() {
-    if (_apps.isEmpty) {
-      return const Row(children: [Expanded(child: Skeleton(height: 86)), SizedBox(width: 10), Expanded(child: Skeleton(height: 86)), SizedBox(width: 10), Expanded(child: Skeleton(height: 86))]);
-    }
-    return GridView.count(
-      crossAxisCount: 3,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 10,
-      crossAxisSpacing: 10,
-      childAspectRatio: 1.05,
-      children: [
-        for (var i = 0; i < _apps.length; i++)
-          GlassCard(
-            padding: const EdgeInsets.all(10),
-            onTap: () => _launch(_apps[i]),
+  Widget _screenCard() {
+    return GlassCard(
+      gradientBorder: true,
+      glow: Neon.cyan,
+      padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
+      onTap: () => _open(RemoteScreen(api: widget.api)),
+      child: Row(
+        children: [
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(gradient: Neon.accentGradient, borderRadius: BorderRadius.circular(15), boxShadow: Neon.glow(Neon.cyan, strength: 0.35, blur: 20)),
+            child: const Icon(Icons.desktop_windows_rounded, color: Neon.bg, size: 26),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: _appColors[i % _appColors.length].withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(13),
-                    boxShadow: Neon.glow(_appColors[i % _appColors.length], strength: 0.2, blur: 16),
-                  ),
-                  child: Icon(_appIcons[_apps[i].id] ?? Icons.apps_rounded, color: _appColors[i % _appColors.length]),
-                ),
-                const SizedBox(height: 8),
-                Text(_apps[i].label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 12.5)),
+                Text('Your whole screen', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text('Watch it live and use it by touch, like sitting at your PC.', style: Theme.of(context).textTheme.bodySmall),
               ],
             ),
           ),
-      ],
+          const Icon(Icons.chevron_right_rounded, color: Neon.textMuted),
+        ],
+      ),
+    );
+  }
+
+  Widget _terminalCard() {
+    return GlassCard(
+      padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
+      onTap: () => _open(TerminalScreen(api: widget.api)),
+      child: Row(
+        children: [
+          Container(
+            width: 50,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: Neon.lime.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(13), border: Border.all(color: Neon.lime.withValues(alpha: 0.35))),
+            child: const Text('>_', style: TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w800, fontSize: 16, color: Neon.lime)),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Terminal', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                Text('Run commands on your PC.', style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: Neon.textMuted),
+        ],
+      ),
+    );
+  }
+
+  /// Apps people reach for most; shown first (after whatever is running) when they are installed.
+  static const _favourites = [
+    'google-chrome', 'firefox', 'code', 'org.gnome.Nautilus', 'org.gnome.Terminal', 'org.gnome.Settings',
+    'spotify', 'telegram', 'obsidian', 'org.gnome.Calculator', 'libreoffice-writer', 'org.gnome.TextEditor',
+  ];
+
+  List<DesktopApp> get _shortlist {
+    final picked = <DesktopApp>[..._apps.where((a) => a.running)];
+    for (final fav in _favourites) {
+      if (picked.length >= 8) break;
+      for (final a in _apps) {
+        if (!picked.contains(a) && a.id.toLowerCase().contains(fav.toLowerCase())) {
+          picked.add(a);
+          break;
+        }
+      }
+    }
+    for (final a in _apps) {
+      if (picked.length >= 8) break;
+      if (!picked.contains(a)) picked.add(a);
+    }
+    return picked.take(8).toList();
+  }
+
+  Widget _appsGrid() {
+    if (!_appsLoaded) {
+      return const Row(children: [Expanded(child: Skeleton(height: 92)), SizedBox(width: 10), Expanded(child: Skeleton(height: 92)), SizedBox(width: 10), Expanded(child: Skeleton(height: 92)), SizedBox(width: 10), Expanded(child: Skeleton(height: 92))]);
+    }
+    final apps = _shortlist;
+    return GlassCard(
+      padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
+      child: GridView.count(
+        crossAxisCount: 4,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        childAspectRatio: 0.82,
+        children: [
+          for (final app in apps)
+            AppTile(
+              api: widget.api,
+              app: app,
+              onTap: () => app.running ? showAppSheet(context, widget.api, app, onAction: _appAction) : _appAction(app, true),
+              onLongPress: () => showAppSheet(context, widget.api, app, onAction: _appAction),
+            ),
+        ],
+      ),
     );
   }
 

@@ -280,6 +280,14 @@ class CatalogTopic {
   final List<CatalogSource> sources;
 }
 
+class DesktopApp {
+  DesktopApp({required this.id, required this.name, required this.description, required this.running});
+  final String id;
+  final String name;
+  final String description;
+  bool running;
+}
+
 class PcApp {
   PcApp({required this.id, required this.label});
   final String id;
@@ -299,6 +307,8 @@ class Overview {
     required this.latestBriefing,
     required this.nextBriefingAt,
     required this.briefingRunning,
+    this.terminalEnabled = false,
+    this.desktopControl = false,
   });
 
   final String pcName;
@@ -312,6 +322,8 @@ class Overview {
   final BriefingSummary? latestBriefing;
   final DateTime? nextBriefingAt;
   final bool briefingRunning;
+  final bool terminalEnabled;
+  final bool desktopControl;
 
   factory Overview.fromJson(Map<String, dynamic> j) {
     final pc = j['pc'] as Map<String, dynamic>? ?? {};
@@ -329,6 +341,8 @@ class Overview {
       latestBriefing: latest is Map<String, dynamic> ? BriefingSummary.fromJson(latest) : null,
       nextBriefingAt: DateTime.tryParse(_str(briefings['nextRunAt']))?.toLocal(),
       briefingRunning: briefings['running'] == true,
+      terminalEnabled: (j['features'] as Map<String, dynamic>?)?['terminal'] == true,
+      desktopControl: (j['features'] as Map<String, dynamic>?)?['desktop'] == true,
     );
   }
 }
@@ -759,6 +773,41 @@ class ClickerApi {
     final res = await _request('POST', '/api/catalog', body: {'topics': topics, 'sources': sources});
     List<String> names(dynamic v) => (v as List<dynamic>? ?? []).map((e) => e.toString()).toList();
     return (added: names(res['added']), removed: names(res['removed']));
+  }
+
+  Map<String, String> get authHeaders => {'Authorization': 'Bearer ${bearerToken.trim()}'};
+
+  /// All apps installed on the PC, with which ones are running.
+  Future<List<DesktopApp>> fetchDesktopApps() async {
+    final res = await _request('GET', '/api/desktop/apps');
+    return (res['apps'] as List<dynamic>? ?? []).whereType<Map<String, dynamic>>().map((a) {
+      return DesktopApp(id: _str(a['id']), name: _str(a['name']), description: _str(a['description']), running: a['running'] == true);
+    }).toList();
+  }
+
+  String appIconUrl(String id) => '$_normalizedBase/api/desktop/apps/icon?id=${Uri.encodeQueryComponent(id)}';
+
+  Future<void> launchDesktopApp(String id) => _request('POST', '/api/desktop/apps/launch', body: {'id': id});
+
+  Future<void> closeDesktopApp(String id) => _request('POST', '/api/desktop/apps/close', body: {'id': id});
+
+  /// Opens one of the PC's live channels (/ws/desktop, /ws/terminal). If the PC moved, finds it and tries once more.
+  Future<WebSocket> openSocket(String path) async {
+    Future<WebSocket> connect() {
+      final uri = Uri.parse('$_normalizedBase$path');
+      final ws = uri.replace(scheme: uri.scheme == 'https' ? 'wss' : 'ws');
+      return WebSocket.connect(ws.toString(), headers: authHeaders).timeout(const Duration(seconds: 20));
+    }
+
+    try {
+      return await connect();
+    } catch (e) {
+      final fresh = await findNewAddress();
+      if (fresh == null) rethrow;
+      baseUrl = fresh;
+      onAddressChanged?.call(fresh);
+      return connect();
+    }
   }
 
   Future<List<PcApp>> fetchApps() async {

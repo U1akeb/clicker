@@ -792,6 +792,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     try {
       switch (message?.type) {
+        case 'CLICKER_FOCUS': {
+          // Only the tab the user is looking at matters.
+          if (sender.tab?.active && ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'focus', ...(message.payload || {}) }));
+          }
+          sendResponse({ ok: true });
+          break;
+        }
         case 'SIDEPANEL_GET_STATE': {
           const [settings, session, { logs = [] }] = await Promise.all([
             getSettings(),

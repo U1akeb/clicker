@@ -3,77 +3,105 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <title>Pocket PC | Browser Controller</title>
+  <meta name="color-scheme" content="dark">
+  <title>Pocket PC</title>
   <link rel="stylesheet" href="sidepanel.css">
 </head>
 <body>
+  <div class="aurora" aria-hidden="true"></div>
+
   <header class="app-header">
-    <div class="title-row">
-      <h1>Pocket PC</h1>
-      <span id="status-badge" class="status-badge" role="status" aria-live="polite">Connecting…</span>
-    </div>
-    <p class="subtitle">Visual cursor &amp; browser automation</p>
+    <svg class="logo" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22E1FF"/><stop offset="1" stop-color="#8B5CFF"/></linearGradient>
+      </defs>
+      <circle cx="19" cy="15" r="9" stroke="#22E1FF" stroke-opacity=".45" stroke-width="2"/>
+      <path d="M19 15v37l9.6-9 7.7 15.4 5.8-3.2-7.7-14.7H47z" fill="url(#lg)" stroke="#fff" stroke-opacity=".9" stroke-width="1.6" stroke-linejoin="round"/>
+    </svg>
+    <h1>Pocket PC</h1>
+    <span id="status-badge" class="status-badge" role="status" aria-live="polite">Connecting…</span>
   </header>
 
   <main class="panel-main">
-    <section class="card" aria-labelledby="controls-heading">
-      <h2 id="controls-heading">Controls</h2>
+    <section class="card hero" aria-label="Connection">
+      <div id="orb" class="orb" aria-hidden="true"><span></span><span></span><i></i></div>
+      <div class="hero-text">
+        <h2 id="hero-title">Connecting…</h2>
+        <p id="hero-sub">Looking for Pocket PC on this computer.</p>
+      </div>
       <div class="button-grid">
         <button id="pause-btn" type="button" class="btn primary">Pause</button>
-        <button id="stop-btn" type="button" class="btn danger">Emergency Stop</button>
+        <button id="stop-btn" type="button" class="btn danger">Stop now</button>
       </div>
-      <div class="button-row">
-        <button id="demo-btn" type="button" class="btn secondary">Test Cursor Demo</button>
+      <div class="button-grid">
+        <button id="demo-btn" type="button" class="btn secondary">Test the cursor</button>
         <button id="reconnect-btn" type="button" class="btn secondary">Reconnect</button>
       </div>
       <p id="feedback-line" class="feedback" role="status" aria-live="polite"></p>
     </section>
 
-    <section class="card" aria-labelledby="settings-heading">
-      <h2 id="settings-heading">Settings</h2>
+    <section class="card" aria-labelledby="follow-heading">
+      <div class="section-header">
+        <h2 id="follow-heading">Briefings</h2>
+        <span id="source-count" class="count"></span>
+      </div>
+      <div class="page-row">
+        <div class="favicon" id="page-letter">•</div>
+        <div class="page-text">
+          <strong id="page-title">This page</strong>
+          <span id="page-host"></span>
+        </div>
+      </div>
+      <button id="follow-btn" type="button" class="btn glow" disabled>Follow this site in my briefings</button>
+      <ul id="source-list" class="source-list"></ul>
+      <p id="sources-note" class="empty-note" hidden></p>
+    </section>
+
+    <details class="card settings">
+      <summary><h2>Settings</h2><span class="chev" aria-hidden="true"></span></summary>
 
       <div class="field">
         <div class="field-header">
-          <label for="speed-range">Cursor glide speed</label>
+          <label for="speed-range">Cursor speed</label>
           <output id="speed-value" for="speed-range">320 ms</output>
         </div>
         <input id="speed-range" type="range" min="25" max="900" step="15" value="320">
       </div>
 
       <label class="toggle-row" for="highlight-toggle">
+        <span>Highlight what will be clicked</span>
         <input id="highlight-toggle" type="checkbox" checked>
-        <span>Highlight target box before click</span>
+        <i aria-hidden="true"></i>
       </label>
 
       <label class="toggle-row" for="debugger-toggle">
+        <span>Use real clicks and typing <small>works on more websites</small></span>
         <input id="debugger-toggle" type="checkbox" checked>
-        <span>Use trusted debugger clicks &amp; typing</span>
+        <i aria-hidden="true"></i>
       </label>
 
       <form id="ws-form" class="field">
-        <label for="auth-key">Pocket PC key</label>
-        <input id="auth-key" type="password" autocomplete="off" spellcheck="false" placeholder="Run `pocketpc auth-key` on your PC and paste it here">
+        <label for="auth-key">Your Pocket PC key</label>
+        <input id="auth-key" type="password" autocomplete="off" spellcheck="false" placeholder="Run  pocketpc auth-key  on your PC, paste it here">
         <p id="auth-error" class="auth-error" role="alert" hidden></p>
         <label for="ws-url">Server address</label>
         <div class="input-row">
           <input id="ws-url" type="url" value="ws://127.0.0.1:3847/ws" required>
-          <button type="submit" class="btn secondary">Save</button>
+          <button type="submit" class="btn primary">Save</button>
         </div>
       </form>
-    </section>
+    </details>
 
     <section class="card log-card" aria-labelledby="log-heading">
       <div class="section-header">
-        <h2 id="log-heading">Activity Log</h2>
+        <h2 id="log-heading">Activity</h2>
         <button id="clear-logs-btn" type="button" class="btn ghost">Clear</button>
       </div>
       <ul id="log-list" class="log-list"></ul>
-      <p id="empty-logs" class="empty-note">No actions yet. Start the local server to control Chrome.</p>
+      <p id="empty-logs" class="empty-note">Nothing yet. What your agent does in Chrome shows up here.</p>
     </section>
   </main>
 
   <script type="module" src="sidepanel.js"></script>
 </body>
 </html>
-

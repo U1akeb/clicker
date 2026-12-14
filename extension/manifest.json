@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Pocket PC",
-  "version": "0.1.0",
-  "description": "Visual cursor automation and local AI-controlled browser assistant with Side Panel controls.",
+  "version": "0.2.0",
+  "description": "Lets Pocket PC and your AI agent use Chrome for you, from your phone.",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",
