@@ -237,3 +237,8 @@ body.cursor-hover .cursor-ring { width: 58px; height: 58px; margin: -29px 0 0 -2
 /* Neural field in the final call to action */
 .cta-box canvas.field { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
 .cta-box > :not(canvas) { position: relative; z-index: 1; }
+
+.cta-box { padding: 120px 30px; }
+.cta-box h2, .cta-box p, .cta-box .btn { pointer-events: none; }
+.cta-box .btn { pointer-events: auto; }
+.cta-box h2, .cta-box p { text-shadow: 0 2px 18px #07080d, 0 0 40px #07080d, 0 0 70px #07080d; }

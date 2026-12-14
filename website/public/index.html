@@ -193,29 +193,27 @@
         </div>
         <div class="bento">
           <div class="card wide reveal">
-            <div class="icon">✨</div>
             <h3>AI briefings, twice a day</h3>
             <p>Pick your interests and sites. Your AI reads everything new, keeps only what matters, and tells you why it matters to you.</p>
-            <div class="shot"><img src="/img/app-briefings.webp" alt="Briefing summary" loading="lazy"></div>
+            <div class="rec"><div class="rec-phone"><div class="rec-screen"><div class="rec-strip" style="--img:url(/img/rec-briefings.webp)"></div></div></div><span class="rec-badge"><i></i>REC <b class="rec-time">00:00</b></span></div>
           </div>
           <div class="card wide reveal">
-            <div class="icon v">💬</div>
             <h3>Give your AI agent a task</h3>
             <p>"Find the cheapest flight to Lisbon." Your agent works on your real PC with your logins, then replies on your phone.</p>
-            <div class="shot"><img src="/img/app-agent.webp" alt="Agent chat" loading="lazy"></div>
+            <div class="rec"><div class="rec-phone"><div class="rec-screen"><div class="rec-strip" style="--img:url(/img/rec-agent.webp)"></div></div></div><span class="rec-badge"><i></i>REC <b class="rec-time">00:00</b></span></div>
           </div>
           <div class="card reveal">
-            <div class="icon l">👆</div>
+            <div class="mini touch" aria-hidden="true"><div class="mt-screen"><i></i><i></i><i></i><b class="mt-btn"></b></div><span class="mt-finger"></span><span class="mt-ripple"></span></div>
             <h3>Touch control</h3>
             <p>See your browser live and tap to click, hold to right-click, swipe to scroll, type with your phone keyboard.</p>
           </div>
           <div class="card reveal">
-            <div class="icon a">🚀</div>
+            <div class="mini apps" aria-hidden="true"><i style="--c:#22e1ff"></i><i style="--c:#ff4d8d"></i><i style="--c:#ffc23d"></i><i style="--c:#3dffa2"></i><i style="--c:#8b5cff"></i><i style="--c:#8a90a6"></i><div class="ma-win"><span></span><span></span><span></span></div></div>
             <h3>Open apps</h3>
             <p>Launch VS Code, the terminal, Chrome or your files on your PC with one tap.</p>
           </div>
           <div class="card reveal">
-            <div class="icon p">🔒</div>
+            <div class="mini lock" aria-hidden="true"><div class="ml-orbit"><i></i><i></i><i></i></div><svg viewBox="0 0 48 56" class="ml-pad"><path class="ml-shackle" d="M12 24V16a12 12 0 0 1 24 0v8"/><rect x="6" y="24" width="36" height="28" rx="8"/><circle cx="24" cy="37" r="4"/><path d="M24 41v5"/></svg><span class="ml-scan"></span></div>
             <h3>Private by design</h3>
             <p>Runs on your own PC. Every request needs your secret key. No account, no cloud database.</p>
           </div>
@@ -363,13 +361,14 @@
               <li><span>Visible cursor, pause and emergency stop on the PC.</span></li>
             </ul>
           </div>
-          <div class="sim-stage reveal">
-            <div class="grid-floor"></div>
-            <div class="sim-node a"><div class="icon p">🕸️</div><span>A random website</span></div>
-            <div class="sim-shield">🛡️</div>
-            <div class="sim-node b"><div class="icon l">💻</div><span>Your PC</span></div>
-            <div class="sim-packet"></div>
-            <div class="sim-verdict"></div>
+          <div class="fort reveal">
+            <div class="fort-ring r3" data-layer="site"><span>Web pages blocked</span></div>
+            <div class="fort-ring r2" data-layer="wifi"><span>This PC only</span></div>
+            <div class="fort-ring r1" data-layer="key"><span>Secret key</span></div>
+            <div class="fort-core"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><b>Your PC</b></div>
+            <div class="fort-attacker"><span class="fa-icon"></span><span class="fa-name"></span></div>
+            <div class="fort-packet"></div>
+            <div class="fort-verdict"></div>
           </div>
         </div>
       </div>

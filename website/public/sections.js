@@ -4,6 +4,34 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+
+  const ICON = {
+    AI: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/><path d="M12 9l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/>',
+    Tech: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+    Movies: '<rect x="3" y="9" width="18" height="12" rx="2"/><path d="M3 9l17-4M7.5 8l2-4M13.5 6.5l2-4"/>',
+    Sports: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5l4 2.9-1.5 4.6h-5L8 10.4z"/><path d="M12 3v4.5M21 10.5l-5 0M17.5 19.5l-3-4.5M6.5 19.5l3-4.5M3 10.5h5"/>',
+    Music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+    Gaming: '<path d="M6 8h12a4 4 0 0 1 4 4v1a4 4 0 0 1-7 2.6L14 14h-4l-1 1.6A4 4 0 0 1 2 13v-1a4 4 0 0 1 4-4z"/><path d="M7 11v3M5.5 12.5h3M16 12h.01M18 11h.01"/>',
+    Space: '<path d="M12 2c3 2 5 6 5 10l-2 4H9l-2-4c0-4 2-8 5-10z"/><circle cx="12" cy="10" r="2"/><path d="M9 16l-3 4 4-1M15 16l3 4-4-1"/>',
+    Health: '<path d="M20.8 6.6a5 5 0 0 0-8.8-2.1 5 5 0 0 0-8.8 2.1C2.4 11 12 20 12 20s9.6-9 8.8-13.4z"/><path d="M4 12h4l2-3 3 6 2-3h5"/>',
+    Business: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+    Crypto: '<circle cx="12" cy="12" r="9"/><path d="M9.5 8h4a2 2 0 0 1 0 4h-4h4.5a2 2 0 0 1 0 4H9.5zM9.5 8v8M11.5 6v2M11.5 16v2"/>',
+    World: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    Africa: '<circle cx="12" cy="12" r="9"/><path d="M12 7a3 3 0 0 1 3 3c0 2.5-3 5-3 5s-3-2.5-3-5a3 3 0 0 1 3-3z"/>'
+  };
+  const icon = (name) => `<svg class="ticon" viewBox="0 0 24 24">${ICON[name]}</svg>`;
+
+  /* ───────── Feature recordings: REC timers ───────── */
+  const recTimes = $$('.rec-time');
+  if (recTimes.length) {
+    const start = Date.now();
+    setInterval(() => {
+      const s = Math.floor((Date.now() - start) / 1000);
+      const t = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+      recTimes.forEach((el) => (el.textContent = t));
+    }, 1000);
+  }
+
   /* ───────── News radar ───────── */
   const radar = $('.radar');
   if (radar) {
@@ -34,7 +62,7 @@
       const rad = ((angle - 90) * Math.PI) / 180;
       const t = document.createElement('span');
       t.className = 'radar-token';
-      t.textContent = `${TOPICS[name].em} ${name}`;
+      t.innerHTML = `${icon(name)}${name}`;
       t.style.left = `${50 + Math.cos(rad) * 63}%`;
       t.style.top = `${50 + Math.sin(rad) * 63}%`;
       t.addEventListener('click', () => {
@@ -73,12 +101,13 @@
       if (feed.querySelector('.feed-empty')) feed.innerHTML = '';
       // Skip a story that's already on screen.
       if ([...feed.querySelectorAll('h4')].some((h) => h.textContent === b.story[1])) return;
-      const { em, c } = TOPICS[b.topic];
+      const { c } = TOPICS[b.topic];
       const [imp, title, why] = b.story;
       const item = document.createElement('div');
       item.className = 'feed-item';
       item.style.setProperty('--c', imp === 'must' ? '#ff4d8d' : imp === 'useful' ? '#22e1ff' : '#8a90a6');
-      item.innerHTML = `<div class="em" style="background:linear-gradient(135deg, ${c}40, ${c}10)">${em}</div>
+      item.style.setProperty('--c2', c);
+      item.innerHTML = `<div class="em">${icon(b.topic)}</div>
         <div><div class="meta">${imp === 'must' ? '🔥 Must know' : imp === 'useful' ? '📌 Useful' : '💤 FYI'}<span>· ${b.topic}</span></div><h4>${title}</h4><p>${why}</p></div>`;
       feed.prepend(item);
       [...feed.children].forEach((el, i) => {
@@ -104,12 +133,6 @@
         if (!crossed) continue;
         b.el.classList.add('ping');
         setTimeout(() => b.el.classList.remove('ping'), 900);
-        // One new story at a time, so the feed is readable.
-        if (now - lastFeed > 1500 && now - b.lastPing > 7000) {
-          lastFeed = now;
-          b.lastPing = now;
-          addToFeed(b);
-        }
       }
       prev = angle;
     }
@@ -120,6 +143,59 @@
       addToFeed(b);
     });
     if (!reduced) requestAnimationFrame(tick);
+
+    // Countdown to the next scan. It starts over whenever the radar scrolls out of view.
+    const core = $('.radar-core');
+    const PERIOD = 15;
+    core.innerHTML = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0"/></svg><b>00:${PERIOD}</b><span>next scan</span>`;
+    const clock = $('b', core);
+    const label = $('span', core);
+    const ring = $('circle', core);
+    let left = PERIOD;
+    let timer = null;
+    const show = () => {
+      clock.textContent = `00:${String(left).padStart(2, '0')}`;
+      ring.style.strokeDashoffset = String(100 - (left / PERIOD) * 100);
+    };
+    function scan() {
+      core.classList.add('scanning');
+      radar.classList.add('burst');
+      clock.textContent = 'SCAN';
+      label.textContent = 'reading sites';
+      // Two fresh stories from the topics you picked.
+      const fresh = blips.filter((b) => ![...feed.querySelectorAll('h4')].some((h) => h.textContent === b.story[1]));
+      const pool = fresh.length ? fresh : blips;
+      pool.sort(() => Math.random() - 0.5).slice(0, 2).forEach((b, i) => setTimeout(() => addToFeed(b), 300 + i * 500));
+      setTimeout(() => {
+        core.classList.remove('scanning');
+        radar.classList.remove('burst');
+        label.textContent = 'next scan';
+        left = PERIOD;
+        show();
+      }, 1400);
+    }
+    const startClock = () => {
+      clearInterval(timer);
+      left = PERIOD;
+      ring.style.transition = 'none';
+      show();
+      void ring.getBoundingClientRect();
+      ring.style.transition = '';
+      timer = setInterval(() => {
+        if (core.classList.contains('scanning')) return;
+        left -= 1;
+        show();
+        if (left <= 0) scan();
+      }, 1000);
+    };
+    new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) startClock();
+      else {
+        clearInterval(timer);
+        left = PERIOD;
+        show();
+      }
+    }, { threshold: 0.2 }).observe(radar);
   }
 
   /* ───────── Remote control scene ───────── */
@@ -279,6 +355,94 @@
         loop('tap');
       }
     }, { threshold: 0.3 }).observe(rc);
+  }
+
+  /* ───────── Security fortress ───────── */
+  const fort = $('.fort');
+  if (fort) {
+    const CASES = {
+      site: { who: 'A random website', icon: '🕸️', ring: 'r3', verdict: 'Blocked at the outer wall: web pages are not allowed to talk to Pocket PC.' },
+      wifi: { who: 'Someone on your Wi-Fi', icon: '📡', ring: 'r2', verdict: 'Blocked: Pocket PC only answers this PC and your private tunnel.' },
+      key: { who: 'Wrong key', icon: '🗝️', ring: 'r1', verdict: 'Blocked at the core: every request needs your secret key.' },
+      you: { who: 'Your phone', icon: '📱', ring: null, verdict: 'Welcome back: right key, encrypted tunnel, straight through.' }
+    };
+    const sec = fort.closest('.sim') || fort.parentElement;
+    const btns = $$('.sim-picks .mode-btn', sec);
+    const attacker = $('.fort-attacker', fort);
+    const packet = $('.fort-packet', fort);
+    const core = $('.fort-core', fort);
+    const verdict = $('.fort-verdict', fort);
+    const rings = { r1: $('.r1', fort), r2: $('.r2', fort), r3: $('.r3', fort) };
+    let auto = true;
+    let busy = 0;
+    const centerOf = (el) => {
+      const f = fort.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      return { x: r.left - f.left + r.width / 2, y: r.top - f.top + r.height / 2, r: r.width / 2 };
+    };
+    function sparks(x, y) {
+      for (let i = 0; i < 12; i++) {
+        const s = document.createElement('i');
+        s.className = 'fort-spark';
+        s.style.left = `${x}px`;
+        s.style.top = `${y}px`;
+        fort.append(s);
+        const a = Math.random() * Math.PI * 2;
+        const d = 20 + Math.random() * 40;
+        s.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d}px)`, opacity: 0 }], { duration: 600 + Math.random() * 300, easing: 'ease-out' }).onfinish = () => s.remove();
+      }
+    }
+    async function attempt(kind) {
+      const id = ++busy;
+      const c = CASES[kind];
+      btns.forEach((b) => b.classList.toggle('on', b.dataset.case === kind));
+      Object.values(rings).forEach((r) => r.classList.remove('hit', 'pass'));
+      core.classList.remove('welcome');
+      $('.fa-icon', attacker).textContent = c.icon;
+      $('.fa-name', attacker).textContent = c.who;
+      attacker.classList.toggle('friend', !c.ring);
+      packet.classList.toggle('friend', !c.ring);
+      verdict.textContent = '';
+      verdict.className = 'fort-verdict';
+      const A = centerOf($('.fa-icon', attacker));
+      const C = centerOf(core);
+      const dx = C.x - A.x, dy = C.y - A.y;
+      const len = Math.hypot(dx, dy);
+      const stopR = c.ring ? centerOf(rings[c.ring]).r : 0;
+      const end = { x: C.x - (dx / len) * stopR, y: C.y - (dy / len) * stopR };
+      const anim = packet.animate(
+        [{ left: `${A.x}px`, top: `${A.y}px`, opacity: 0 }, { opacity: 1, offset: 0.15 }, { left: `${end.x}px`, top: `${end.y}px`, opacity: 1 }],
+        { duration: c.ring ? 900 : 1300, easing: 'cubic-bezier(.5,0,.8,.6)', fill: 'forwards' }
+      );
+      if (!c.ring) {
+        // Light up each wall as the friendly packet passes through it.
+        ['r3', 'r2', 'r1'].forEach((r, i) => setTimeout(() => id === busy && rings[r].classList.add('pass'), 420 + i * 260));
+      }
+      await anim.finished;
+      if (id !== busy) return;
+      if (c.ring) {
+        rings[c.ring].classList.add('hit');
+        sparks(end.x, end.y);
+        packet.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(2.5)' }], { duration: 300, fill: 'forwards' });
+      } else {
+        core.classList.add('welcome');
+        packet.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' });
+      }
+      verdict.textContent = (c.ring ? '✗ ' : '✓ ') + c.verdict;
+      verdict.classList.add(c.ring ? 'bad' : 'good');
+    }
+    btns.forEach((b) => b.addEventListener('click', () => {
+      auto = false;
+      attempt(b.dataset.case);
+    }));
+    const order = ['site', 'wifi', 'key', 'you'];
+    let k = 0;
+    new IntersectionObserver((entries, obs) => {
+      if (!entries[0].isIntersecting) return;
+      obs.disconnect();
+      attempt(order[0]);
+      setInterval(() => auto && attempt(order[(k = (k + 1) % order.length)]), 3600);
+    }, { threshold: 0.4 }).observe(fort);
   }
 
   /* ───────── FAQ accordion ───────── */

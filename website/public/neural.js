@@ -316,16 +316,22 @@
     requestAnimationFrame(frame);
   }
 
-  /* ───────── Neural field (flat, drifting particles that reach for the cursor) ───────── */
+  /* ───────── Neural field: a living network that wanders on its own and reaches for the cursor ───────── */
   function neuralField(canvas) {
     let { ctx, w, h } = fitCanvas(canvas);
+    const LINK = 135;
     const make = () =>
-      Array.from({ length: Math.round((w * h) / 9000) }, () => ({
+      Array.from({ length: Math.round((w * h) / 2600) }, () => ({
         x: Math.random() * w,
         y: Math.random() * h,
-        vx: (Math.random() - 0.5) * 0.35,
-        vy: (Math.random() - 0.5) * 0.35,
-        c: Math.random() < 0.5 ? CYAN : VIOLET
+        vx: (Math.random() - 0.5) * 0.4,
+        vy: (Math.random() - 0.5) * 0.4,
+        // Each node wanders along its own slowly turning heading.
+        heading: Math.random() * Math.PI * 2,
+        turn: (Math.random() - 0.5) * 0.02,
+        r: 1.3 + Math.random() * 1.8,
+        c: Math.random() < 0.55 ? CYAN : Math.random() < 0.8 ? VIOLET : PINK,
+        energy: 0
       }));
     let pts = make();
     addEventListener('resize', () => {
@@ -333,61 +339,141 @@
       pts = make();
     });
     let mouse = null;
+    const pulses = [];
     const host = canvas.parentElement;
     host.addEventListener('pointermove', (e) => {
       const r = canvas.getBoundingClientRect();
       mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
     });
     host.addEventListener('pointerleave', () => (mouse = null));
+    host.addEventListener('pointerdown', (e) => {
+      const r = canvas.getBoundingClientRect();
+      pulses.push({ x: e.clientX - r.left, y: e.clientY - r.top, t: 0 });
+    });
     const isVisible = onScreen(canvas, () => {});
+    let t = 0;
     function frame() {
       requestAnimationFrame(frame);
       if (!isVisible()) return;
+      t += 1;
       ctx.clearRect(0, 0, w, h);
+
       for (const p of pts) {
+        p.heading += p.turn + Math.sin((t + p.x) * 0.002) * 0.01;
+        p.vx += Math.cos(p.heading) * 0.012;
+        p.vy += Math.sin(p.heading) * 0.012;
         if (mouse) {
           const dx = mouse.x - p.x, dy = mouse.y - p.y;
-          const d = Math.hypot(dx, dy);
-          if (d < 160) {
-            p.vx += (dx / d) * 0.02;
-            p.vy += (dy / d) * 0.02;
+          const d = Math.hypot(dx, dy) || 1;
+          if (d < 260) {
+            const pull = (1 - d / 260) * 0.09;
+            p.vx += (dx / d) * pull;
+            p.vy += (dy / d) * pull;
+            // Keep a little orbit around the cursor instead of collapsing onto it.
+            if (d < 40) {
+              p.vx -= (dx / d) * 0.25;
+              p.vy -= (dy / d) * 0.25;
+            }
+            p.energy = Math.min(1, p.energy + 0.08);
           }
         }
-        p.vx *= 0.99;
-        p.vy *= 0.99;
+        for (const pu of pulses) {
+          const d = Math.hypot(p.x - pu.x, p.y - pu.y);
+          if (Math.abs(d - pu.t * 8) < 20) {
+            p.vx += ((p.x - pu.x) / (d || 1)) * 1.2;
+            p.vy += ((p.y - pu.y) / (d || 1)) * 1.2;
+            p.energy = 1;
+          }
+        }
+        p.energy *= 0.97;
+        const speed = Math.hypot(p.vx, p.vy);
+        const max = mouse ? 2.4 : 0.55;
+        if (speed > max) {
+          p.vx = (p.vx / speed) * max;
+          p.vy = (p.vy / speed) * max;
+        }
+        p.vx *= 0.985;
+        p.vy *= 0.985;
         p.x += p.vx;
         p.y += p.vy;
-        if (p.x < 0 || p.x > w) p.vx *= -1;
-        if (p.y < 0 || p.y > h) p.vy *= -1;
+        if (p.x < -20) p.x = w + 20;
+        if (p.x > w + 20) p.x = -20;
+        if (p.y < -20) p.y = h + 20;
+        if (p.y > h + 20) p.y = -20;
       }
+      for (let i = pulses.length - 1; i >= 0; i--) {
+        const pu = pulses[i];
+        pu.t += 1;
+        ctx.strokeStyle = rgba(CYAN, Math.max(0, 0.6 - pu.t / 90));
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pu.x, pu.y, pu.t * 8, 0, Math.PI * 2);
+        ctx.stroke();
+        if (pu.t > 60) pulses.splice(i, 1);
+      }
+
+      // Links between nearby nodes
       for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
         for (let k = i + 1; k < pts.length; k++) {
-          const a = pts[i], b = pts[k];
-          const d = Math.hypot(a.x - b.x, a.y - b.y);
-          if (d < 110) {
-            ctx.strokeStyle = rgba(mix(a.c, b.c, 0.5), (1 - d / 110) * 0.35);
-            ctx.lineWidth = 0.7;
+          const b = pts[k];
+          const dx = a.x - b.x;
+          if (dx > LINK || dx < -LINK) continue;
+          const d = Math.hypot(dx, a.y - b.y);
+          if (d < LINK) {
+            const e = Math.max(a.energy, b.energy);
+            ctx.strokeStyle = rgba(mix(a.c, b.c, 0.5), (1 - d / LINK) * (0.32 + e * 0.5));
+            ctx.lineWidth = 0.8 + e * 0.8;
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
             ctx.lineTo(b.x, b.y);
             ctx.stroke();
           }
         }
-        const p = pts[i];
-        ctx.fillStyle = rgba(p.c, 0.8);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 1.6, 0, Math.PI * 2);
-        ctx.fill();
-        if (mouse) {
-          const d = Math.hypot(mouse.x - p.x, mouse.y - p.y);
-          if (d < 150) {
-            ctx.strokeStyle = rgba(CYAN, (1 - d / 150) * 0.55);
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(mouse.x, mouse.y);
-            ctx.stroke();
-          }
+      }
+      // Synapses to the cursor
+      if (mouse) {
+        const near = pts
+          .map((p) => [p, Math.hypot(mouse.x - p.x, mouse.y - p.y)])
+          .filter(([, d]) => d < 240)
+          .sort((p, q) => p[1] - q[1])
+          .slice(0, 28);
+        for (const [p, d] of near) {
+          const g = ctx.createLinearGradient(p.x, p.y, mouse.x, mouse.y);
+          g.addColorStop(0, rgba(p.c, 0.15));
+          g.addColorStop(1, rgba(CYAN, 0.85 * (1 - d / 240) + 0.1));
+          ctx.strokeStyle = g;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(mouse.x, mouse.y);
+          ctx.stroke();
         }
+        const halo = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 90);
+        halo.addColorStop(0, rgba(CYAN, 0.35));
+        halo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = halo;
+        ctx.fillRect(mouse.x - 90, mouse.y - 90, 180, 180);
+        ctx.fillStyle = rgba(CYAN, 1);
+        ctx.shadowColor = rgba(CYAN, 1);
+        ctx.shadowBlur = 20;
+        ctx.beginPath();
+        ctx.arc(mouse.x, mouse.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+      // Nodes
+      for (const p of pts) {
+        const r = p.r + p.energy * 2.2;
+        if (p.energy > 0.15) {
+          ctx.shadowColor = rgba(p.c, 1);
+          ctx.shadowBlur = 14 * p.energy;
+        }
+        ctx.fillStyle = rgba(p.c, 0.55 + p.energy * 0.45);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
       }
     }
     requestAnimationFrame(frame);
