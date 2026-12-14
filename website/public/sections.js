@@ -200,6 +200,11 @@
     const chips = $$('.rc-gestures span', rc);
     let run = 0;
 
+    // The laptop screen content is drawn at 460px wide and scaled to whatever space it has.
+    const fitScreen = () => rc.style.setProperty('--rcs', (screen.clientWidth / 460).toFixed(4));
+    fitScreen();
+    addEventListener('resize', fitScreen);
+
     const clone = document.createElement('div');
     mirror.append(clone);
     function syncMirror() {

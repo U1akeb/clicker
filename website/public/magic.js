@@ -358,6 +358,9 @@ if (day) {
     try {
       for (let i = from; ; i = (i + 1) % scenes.length) {
         steps.forEach((s, k) => s.classList.toggle('on', k === i));
+        // On phones the timeline is a swipeable strip: keep the current moment in view.
+        const strip = steps[i].parentElement;
+        if (strip.scrollWidth > strip.clientWidth + 4) strip.scrollTo({ left: steps[i].offsetLeft - 16, behavior: 'smooth' });
         const bar = $('.bar', steps[i]);
         $$('.bar', day).forEach((b) => (b.style.transition = 'none', b.style.transform = 'scaleX(0)'));
         void bar.offsetWidth;

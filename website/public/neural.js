@@ -290,6 +290,7 @@
         }
         m.a += m.speed * 0.01 * (dt / 16);
         const dir = Math.sign(m.speed);
+        const k0 = Math.max(0.5, Math.min(1, R / 270)); // smaller comets and labels on small screens
         const p = project(orbitPoint(m, m.a), cx, cy, R);
         const front = p.z > -0.1;
 
@@ -303,7 +304,7 @@
           const fade = Math.pow(1 - k / TRAIL, 1.7);
           const depth = (q.z + 1.4) / 2.8;
           ctx.strokeStyle = rgba(mix(m.color, [255, 255, 255], k < 4 ? 0.5 : 0), fade * (0.25 + depth * 0.75));
-          ctx.lineWidth = Math.max(0.4, fade * 8.5 * q.s);
+          ctx.lineWidth = Math.max(0.4, fade * 8.5 * q.s * k0);
           ctx.beginPath();
           ctx.moveTo(prev.sx, prev.sy);
           ctx.lineTo(q.sx, q.sy);
@@ -318,7 +319,7 @@
         for (let k = 1; k <= 10; k++) {
           const q = project(orbitPoint(m, m.a - dir * k * step), cx, cy, R);
           ctx.strokeStyle = rgba(m.color, (1 - k / 10) * (front ? 0.5 : 0.15));
-          ctx.lineWidth = (1 - k / 10) * 9 * q.s;
+          ctx.lineWidth = (1 - k / 10) * 9 * q.s * k0;
           ctx.beginPath();
           ctx.moveTo(prev.sx, prev.sy);
           ctx.lineTo(q.sx, q.sy);
@@ -348,23 +349,23 @@
 
         // Head: white-hot core inside a coloured glow.
         ctx.globalAlpha = front ? 1 : 0.4;
-        const halo = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, 16 * p.s);
+        const halo = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, 16 * p.s * k0);
         halo.addColorStop(0, rgba(m.color, 0.8));
         halo.addColorStop(1, rgba(m.color, 0));
         ctx.fillStyle = halo;
         ctx.beginPath();
-        ctx.arc(p.sx, p.sy, 16 * p.s, 0, Math.PI * 2);
+        ctx.arc(p.sx, p.sy, 16 * p.s * k0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#fff';
         ctx.shadowColor = rgba(m.color, 1);
         ctx.shadowBlur = 24;
         ctx.beginPath();
-        ctx.arc(p.sx, p.sy, 3.6 * p.s, 0, Math.PI * 2);
+        ctx.arc(p.sx, p.sy, 3.6 * p.s * k0, 0, Math.PI * 2);
         ctx.fill();
         ctx.shadowBlur = 0;
 
         // Label in a small glass pill.
-        const fs = Math.round(12 * p.s);
+        const fs = Math.round(12 * p.s * k0);
         ctx.font = `600 ${fs}px 'Space Grotesk', sans-serif`;
         const tw = ctx.measureText(m.label).width;
         const lx = p.sx + 14, ly = p.sy - fs * 0.8 - 6;

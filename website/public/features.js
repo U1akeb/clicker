@@ -164,19 +164,19 @@
   if (ms) {
     const TASKS = {
       flight: {
-        label: 'Find a flight', icon: 'plane', ask: 'Find the cheapest flight to Lisbon on March 14',
+        label: 'Find a flight', short: 'Flight', icon: 'plane', ask: 'Find the cheapest flight to Lisbon on March 14',
         steps: [{ i: 'plane', t: 'TAP', v: '€89', best: true }, { i: 'plane', t: 'Ryanair', v: '€112' }, { i: 'plane', t: 'easyJet', v: '€134' }],
         merge: { i: 'layers', t: 'Compare 23 flights', short: 'Compare' },
         result: { big: '€89', line: 'TAP · 14 Mar · 07:40', sub: 'Open on your PC, ready to book.' }
       },
       inbox: {
-        label: 'Sum up my inbox', icon: 'mail', ask: 'Summarize my unread emails',
+        label: 'Sum up my inbox', short: 'Inbox', icon: 'mail', ask: 'Summarize my unread emails',
         steps: [{ i: 'work', t: 'Work', v: '9 new', best: true }, { i: 'bank', t: 'Bank', v: '2 new' }, { i: 'school', t: 'School', v: '3 new' }],
         merge: { i: 'layers', t: 'Read 14 emails', short: 'Read all' },
         result: { big: '3', line: 'emails need a reply today', sub: 'Summary sent to your phone.' }
       },
       invoice: {
-        label: 'Get my invoice', icon: 'file', ask: "Download last month's invoice",
+        label: 'Get my invoice', short: 'Invoice', icon: 'file', ask: "Download last month's invoice",
         steps: [{ i: 'globe', t: 'Billing site', v: 'opened' }, { i: 'lock', t: 'Your login', v: 'signed in' }, { i: 'calendar', t: 'December', v: 'found', best: true }],
         merge: { i: 'download', t: 'Download PDF', short: 'Download' },
         result: { big: 'PDF', line: 'invoice-december.pdf', sub: 'Saved to your Downloads folder.' }
@@ -192,7 +192,7 @@
     const picks = $('.ms-picks', ms);
     const NS = 'http://www.w3.org/2000/svg';
     $('.ms-from', ms).innerHTML = ic('phone');
-    picks.innerHTML = order.map((k) => `<button class="ms-pick" data-task="${k}">${ic(TASKS[k].icon)}${TASKS[k].label}</button>`).join('');
+    picks.innerHTML = order.map((k) => `<button class="ms-pick" data-task="${k}">${ic(TASKS[k].icon)}<span class="full">${TASKS[k].label}</span><span class="short">${TASKS[k].short}</span></button>`).join('');
 
     let runId = 0;
     const guard = (id) => {

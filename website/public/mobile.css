@@ -1,0 +1,113 @@
+/* ───────── Layout safety: nothing may push the page wider than the screen ───────── */
+html { overflow-x: clip; }
+.split > *, .setup-step > *, .day > *, .radar-grid > *, .faq2 > *, .sim > *, .stack-wrap > *, .dl-grid > *, .bento > *, .hero .wrap > * { min-width: 0; }
+.cmd { min-width: 0; max-width: 100%; }
+.setup-step code, .note code, .qa-a code, .dl-card p code { overflow-wrap: anywhere; }
+.cmd code { overflow-wrap: normal; scrollbar-width: none; }
+.cmd code::-webkit-scrollbar { display: none; }
+.fa-name { display: block; line-height: 1.25; }
+.nav-links .only-mobile { display: none; }
+.ms-pick .short { display: none; }
+
+/* The laptop "screen" in the remote-control scene is drawn at a fixed size and scaled to fit (JS sets --rcs). */
+.rc-app { inset: auto; left: 0; top: 0; width: 460px; height: 287.5px; transform-origin: 0 0; transform: scale(var(--rcs, 1)); }
+
+@media (max-width: 960px) {
+  .nav-links .only-mobile { display: block; color: var(--cyan); font-family: var(--display); font-weight: 700; }
+
+  /* Try-it demo: timeline becomes a swipeable strip; PC and phone sit close together */
+  .timeline { display: flex; grid-template-columns: none; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; scroll-snap-type: x proximity; }
+  .timeline::-webkit-scrollbar { display: none; }
+  .timeline li { flex: none; grid-template-columns: auto auto; align-items: center; gap: 9px; padding: 7px 14px 9px 7px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); scroll-snap-align: start; }
+  .timeline li.on { border-color: rgba(34, 225, 255, 0.4); }
+  .timeline .t { width: auto; height: auto; padding: 6px 8px; border-radius: 10px; }
+  .timeline li b { white-space: nowrap; font-size: 14px; }
+  .timeline li div span { display: none; }
+  .timeline li .bar { left: 8px; right: 8px; bottom: 2px; }
+  .day { gap: 18px; }
+  .day-controls { margin-bottom: 14px; }
+  .stage { gap: 14px; justify-items: center; }
+  .monitor { width: 100%; }
+  .monitor .stand { display: none; }
+  .day-caption { font-size: 14.5px; min-height: 44px; margin-top: 12px; }
+
+  /* Remote control scene */
+  .rc-laptop { width: 100%; }
+  .rc-phone { width: 27%; min-width: 92px; right: -6px; top: 13%; }
+  .rc-gestures { flex-wrap: nowrap; gap: 6px; margin-top: 22px; }
+  .rc-gestures span { flex: 1; text-align: center; padding: 9px 6px; font-size: 12.5px; white-space: nowrap; }
+
+  /* How it works: phone on top, encrypted beam down to the PC, orbits around it */
+  .solar { height: 440px; transform: none; }
+  .solar .node-phone { left: 50%; top: 0; translate: -50% 0; width: 84px; padding: 10px 0; }
+  .solar .node-phone span { font-size: 24px; }
+  .solar .core, .solar .orbit { left: 50%; top: 270px; }
+  .solar .core { width: 96px; height: 96px; margin: -48px; font-size: 28px; }
+  .solar .orbit:nth-child(3) { --d: 170px !important; }
+  .solar .orbit:nth-child(4) { --d: 240px !important; }
+  .solar .orbit:nth-child(5) { --d: 310px !important; }
+  .solar .moon { font-size: 12px; padding: 6px 10px; }
+  .solar .beam, .solar .beam.on { left: 50%; right: auto; top: 74px; width: 2px; height: 148px; margin-left: -1px; background: linear-gradient(180deg, rgba(34, 225, 255, 0.25), rgba(139, 92, 255, 0.6)); }
+  .solar .beam.on { width: 4px; margin-left: -2px; background: linear-gradient(180deg, var(--cyan), var(--violet)); }
+  .solar .beam i { left: -3px; top: 0; animation-name: beamPacketV; }
+  .solar .beam.on i { left: -2px; }
+
+  /* Security fortress: attacker above, walls below */
+  .fort { height: 606px; }
+  .fort-ring, .fort-core { left: 50%; top: 61%; }
+  .fort-ring.r3 { width: min(300px, 84vw); height: min(300px, 84vw); }
+  .fort-attacker { top: 18px; width: 200px; }
+}
+@keyframes beamPacketV { from { top: 0; opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } to { top: 100%; opacity: 0; } }
+
+@media (max-width: 560px) {
+  body { font-size: 16px; }
+  .section { padding: 72px 0; }
+  .section-head { margin-bottom: 34px; }
+  .section-head p, .split .text > p { font-size: 17px; }
+  .hero { padding: 28px 0 40px; }
+  .hero .lead { font-size: 18px; }
+  .hero .ctas .btn { flex: 1; padding: 14px 12px; }
+  .agents .wrap { gap: 8px 20px; }
+  .agents span.name { font-size: 15.5px; }
+  .statement { font-size: 27px; }
+  .mini-phone { width: 206px; }
+  .perks { grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 26px; }
+  .perk { padding: 14px; border-radius: 18px; }
+  .perk h3 { font-size: 16px; margin: 12px 0 5px; }
+  .perk p { font-size: 13px; line-height: 1.45; }
+  .perk-art { height: 62px; padding: 10px; }
+  .perk-art.dedupe i { width: 34px; height: 30px; top: 15px; }
+  .perk-art.swipe span { display: none; }
+  .feed { padding: 16px; min-height: 0; }
+  .radar { margin: 58px auto 66px; }
+  .ms-picks { gap: 6px; left: 14px; right: 14px; }
+  .ms-pick { flex: 1; justify-content: center; padding: 8px 9px; font-size: 12.5px; gap: 6px; }
+  .ms-pick .full { display: none; }
+  .ms-pick .short { display: inline; }
+  .ms-prompt { left: 14px; right: 14px; font-size: 13px; }
+  .layer-item { padding: 12px; }
+  .sim-picks .mode-btn { padding: 9px 14px; font-size: 13.5px; }
+  .cta-box { padding: 84px 20px; border-radius: 26px; }
+  .faq-side { display: grid; grid-template-columns: auto 1fr; column-gap: 18px; align-items: center; }
+  .faq-side .q-orb { grid-row: span 2; width: 74px; height: 74px; margin: 0; }
+  .faq-side .q-orb span { font-size: 34px; }
+  .faq-side h2 { margin: 4px 0 0; font-size: 30px; }
+  .faq-side > p, .faq-side .faq-help { grid-column: 1 / -1; }
+  .faq-side > p { margin-top: 14px; }
+  .faq-help { margin-top: 16px; }
+  .faq2 { gap: 26px; }
+  .qa-q { grid-template-columns: 34px 1fr 32px; padding: 18px 16px; font-size: 16.5px; }
+  .qa-a p { padding: 0 16px 20px 16px; font-size: 15px; }
+  .steps { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .steps .step h3 { font-size: 16px !important; }
+  .steps .step p { font-size: 12.5px !important; line-height: 1.4; }
+  .cmd { align-items: flex-start; }
+  .cmd code { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+  .terminal pre { font-size: 12.5px; padding: 16px; min-height: 230px; }
+  .cmd { font-size: 13px; padding: 12px 10px 12px 14px; }
+  footer .wrap { flex-direction: column; align-items: flex-start; gap: 16px; }
+  .setup-step { padding: 30px 0; gap: 14px; }
+  .setup-step h2 { font-size: 25px; }
+  .setup-step .num { width: 46px; height: 46px; font-size: 19px; }
+}
