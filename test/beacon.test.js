@@ -20,3 +20,32 @@ test('publishBeacon posts the address as JSON to the private topic', async () =>
   assert.equal(sent.url, 'https://ntfy.sh/pocketpc-123');
   assert.equal(sent.body.url, 'https://x.trycloudflare.com');
 });
+
+test('tunnel watchdog restarts a dead quick tunnel, but not on a single hiccup', async () => {
+  const { createTunnelWatchdog } = await import('../server/beacon.js');
+  let up = false;
+  let restarts = 0;
+  let clock = 1_000_000;
+  const check = createTunnelWatchdog({
+    fetchFn: async () => ({ ok: up }),
+    restart: async () => {
+      restarts += 1;
+    },
+    log: {},
+    now: () => clock
+  });
+  assert.equal(await check('https://x'), 'failing');
+  assert.equal(await check('https://x'), 'failing');
+  up = true;
+  assert.equal(await check('https://x'), 'ok'); // a hiccup resets the count
+  up = false;
+  for (let i = 0; i < 3; i++) assert.equal(await check('https://x'), 'failing');
+  assert.equal(await check('https://x'), 'restarted');
+  assert.equal(restarts, 1);
+  // Still dead right after: wait before restarting again.
+  for (let i = 0; i < 4; i++) await check('https://x');
+  assert.equal(restarts, 1);
+  clock += 6 * 60_000;
+  for (let i = 0; i < 4; i++) await check('https://x');
+  assert.equal(restarts, 2);
+});

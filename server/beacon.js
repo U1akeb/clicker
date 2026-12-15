@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -51,15 +52,65 @@ export async function publishBeacon(topic, url, fetchFn = fetch) {
   if (!res.ok) throw new Error(`ntfy HTTP ${res.status}`);
 }
 
+// Free quick tunnels can be deleted by Cloudflare (e.g. after a network outage). cloudflared then keeps
+// retrying the dead address forever ("Tunnel not found") and the phone can't reach the PC.
+// The watchdog notices that the PC can't be reached through its own address and restarts the tunnel,
+// which gets a fresh address that the beacon then publishes.
+const TUNNEL_FAILS_BEFORE_RESTART = 4; // checks run every 30 s
+const TUNNEL_RESTART_GAP_MS = 5 * 60_000;
+
+export function createTunnelWatchdog({ fetchFn = fetch, restart = restartTunnel, log = console, now = Date.now } = {}) {
+  let fails = 0;
+  let lastRestart = 0;
+  return async function check(url) {
+    let ok = false;
+    try {
+      const res = await fetchFn(`${url}/health`, { signal: AbortSignal.timeout(15_000) });
+      ok = res.ok;
+    } catch {
+      ok = false;
+    }
+    if (ok) {
+      fails = 0;
+      return 'ok';
+    }
+    fails += 1;
+    if (fails < TUNNEL_FAILS_BEFORE_RESTART || now() - lastRestart < TUNNEL_RESTART_GAP_MS) return 'failing';
+    fails = 0;
+    lastRestart = now();
+    log.log?.(`[clicker-beacon] ${url} is unreachable; restarting the tunnel for a fresh address`);
+    await restart().catch((err) => log.error?.(`[clicker-beacon] tunnel restart failed: ${err.message}`));
+    return 'restarted';
+  };
+}
+
+const run = (cmd, args) => new Promise((resolve, reject) => execFile(cmd, args, (err, stdout) => (err ? reject(err) : resolve(stdout))));
+
+// The tunnel's systemd unit is "clicker-tunnel" on older setups and "pocket-pc-tunnel" from the installer.
+export async function restartTunnel() {
+  for (const unit of ['pocket-pc-tunnel.service', 'clicker-tunnel.service']) {
+    const state = await run('systemctl', ['--user', 'is-enabled', unit]).catch(() => '');
+    if (state.trim() === 'enabled') {
+      await run('systemctl', ['--user', 'restart', unit]);
+      return unit;
+    }
+  }
+  throw new Error('no tunnel service found');
+}
+
 export function startBeacon({ fetchFn = fetch, log = console } = {}) {
   let running = false;
+  const watchdog = createTunnelWatchdog({ fetchFn, log });
   const tick = async () => {
     if (running) return;
     running = true;
     try {
       const topic = await ensureBeaconTopic();
+      const config = await loadConfig();
       const url = await currentPublicUrl(fetchFn);
       if (!url) return;
+      // Only quick tunnels get replaced; a permanent address (publicUrl) is managed by its owner.
+      if (!config.server.publicUrl && (await watchdog(url)) === 'restarted') return;
       let state = {};
       try {
         state = JSON.parse(await fs.readFile(statePath(), 'utf8'));
