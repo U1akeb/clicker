@@ -64,12 +64,49 @@ class _HomeScreenState extends State<HomeScreen> {
         _loading = false;
       });
     } catch (e) {
+      final saved = await widget.api.cachedBriefings(limit: 1);
       if (!mounted) return;
       setState(() {
         _error = errorText(e);
+        _savedLatest = saved?.briefings.firstOrNull;
         _loading = false;
       });
     }
+  }
+
+  /// The newest briefing saved on the phone, shown while the PC is unreachable.
+  BriefingSummary? _savedLatest;
+
+  Widget _savedBriefingCard(BriefingSummary b) {
+    return GlassCard(
+      gradientBorder: true,
+      glow: Neon.violet,
+      onTap: () => widget.onGoTo(1),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.offline_pin_rounded, size: 16, color: Neon.lime),
+              const SizedBox(width: 6),
+              Text('SAVED ON YOUR PHONE', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Neon.lime)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(b.headline, maxLines: 3, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Text('${b.storyCount} stories', style: Theme.of(context).textTheme.bodySmall),
+              const Spacer(),
+              const Text('Read', style: TextStyle(color: Neon.cyan, fontWeight: FontWeight.w700)),
+              const Icon(Icons.arrow_forward_rounded, size: 18, color: Neon.cyan),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   String get _greeting {
@@ -114,8 +151,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 _connectCard()
               else if (_loading)
                 const Skeleton(height: 190, radius: 24)
-              else if (_overview == null)
-                _offlineCard()
+              else if (_overview == null) ...[
+                _offlineCard(),
+                if (_savedLatest != null) ...[
+                  const SectionHeader('Your briefings still work'),
+                  _savedBriefingCard(_savedLatest!),
+                ],
+              ]
               else ...[
                 _pcCard(_overview!),
                 SectionHeader('Latest briefing', action: 'All', onAction: () => widget.onGoTo(1)),

@@ -56,7 +56,9 @@ export async function notifyBriefing(briefing, notify = notifyPhone) {
     id: briefing.id,
     title: briefing.headline,
     body: `${briefing.stories.length} stories${must ? `, ${must} must-know` : ''}. ${briefing.overview}`,
-    priority: must ? 4 : 3
+    priority: must ? 4 : 3,
+    // The full briefing travels with the alert, so it can be read on the phone even when the PC is off.
+    attachment: briefing
   });
 }
 

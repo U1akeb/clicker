@@ -1,9 +1,11 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api/clicker_api.dart';
+import 'briefing_store.dart';
 import 'native_bridge.dart';
 import 'screens/briefings_screen.dart';
 import 'screens/chat_screen.dart';
@@ -188,6 +190,8 @@ class _ClickerHomeShellState extends State<ClickerHomeShell> with WidgetsBinding
       _api.bearerToken = cfg.bearerToken;
       _api.beaconTopic = await NativeBridge.getPref('beacon') ?? '';
       _api.onBeaconLearned = (topic) => NativeBridge.setPref('beacon', topic);
+      final files = await NativeBridge.getFilesDir();
+      if (files != null) _api.briefingStore = BriefingStore(Directory('$files/briefings'));
       _api.alertsTopic = await NativeBridge.getPref('alerts') ?? '';
       _api.onAlertsLearned = (topic) async {
         // A new PC (or first contact): start fresh on its channel.

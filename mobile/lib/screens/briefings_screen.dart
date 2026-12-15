@@ -27,6 +27,10 @@ class _BriefingsScreenState extends State<BriefingsScreen> {
   Briefing? _briefing;
   int _sourceCount = 0;
   bool _loading = true;
+
+  /// The PC couldn't be reached: showing the briefings saved on this phone.
+  bool _offline = false;
+  bool _toldQueued = false;
   bool _running = false;
   String? _error;
   String _filter = 'all';
@@ -39,8 +43,8 @@ class _BriefingsScreenState extends State<BriefingsScreen> {
     widget.openBriefingId?.addListener(_onOpenRequest);
     _load();
     // Recover on its own after a network hiccup.
-    _retry = Timer.periodic(const Duration(seconds: 12), (_) {
-      if (_error != null && !_running) _load();
+    _retry = Timer.periodic(const Duration(seconds: 20), (_) {
+      if ((_error != null || _offline) && !_running) _load();
     });
   }
 
@@ -65,15 +69,37 @@ class _BriefingsScreenState extends State<BriefingsScreen> {
       });
       return;
     }
+    // Show what's saved on the phone right away; the PC (if reachable) updates it a moment later.
+    if (_briefing == null) {
+      final cached = await widget.api.cachedBriefings();
+      if (cached != null && mounted && _briefing == null) {
+        final id = briefingId ?? cached.briefings.first.id;
+        final briefing = await widget.api.cachedBriefing(id);
+        if (mounted && _briefing == null) {
+          setState(() {
+            _info = cached;
+            _sourceCount = cached.sourceCount ?? _sourceCount;
+            _briefing = briefing;
+            _loading = false;
+          });
+        }
+      }
+    }
     try {
       final info = await widget.api.fetchBriefings();
-      final sources = await widget.api.fetchSources();
+      var sourceCount = info.sourceCount ?? _sourceCount;
+      if (!info.offline) {
+        try {
+          sourceCount = (await widget.api.fetchSources()).where((s) => s.enabled).length;
+        } catch (_) {}
+      }
       final id = briefingId ?? _briefing?.id ?? (info.briefings.isNotEmpty ? info.briefings.first.id : null);
       final briefing = id != null ? await widget.api.fetchBriefing(id) : null;
       if (!mounted) return;
       setState(() {
         _info = info;
-        _sourceCount = sources.where((s) => s.enabled).length;
+        _offline = info.offline;
+        _sourceCount = sourceCount;
         _briefing = briefing;
         _running = info.running;
         _loading = false;
@@ -120,6 +146,10 @@ class _BriefingsScreenState extends State<BriefingsScreen> {
   }
 
   Future<void> _runNow() async {
+    if (_offline) {
+      toast(context, 'Your PC is offline, so it can\'t write a new briefing right now.');
+      return;
+    }
     setState(() => _running = true);
     try {
       await widget.api.runBriefingNow();
@@ -140,13 +170,21 @@ class _BriefingsScreenState extends State<BriefingsScreen> {
       if (action == 'dismiss') story.dismissed = true;
     });
     try {
-      await widget.api.sendStoryFeedback(briefing.id, story.id, action);
+      final synced = await widget.api.sendStoryFeedback(briefing.id, story.id, action);
+      if (!synced && !_toldQueued && mounted) {
+        _toldQueued = true;
+        toast(context, 'Saved on your phone. It syncs when your PC is back.');
+      }
     } catch (e) {
       if (mounted) toast(context, errorText(e));
     }
   }
 
   void _askAbout(Story story) {
+    if (_offline) {
+      toast(context, 'Asking about a story needs your PC, and it\'s offline right now.');
+      return;
+    }
     _feedback(story, 'more');
     final link = story.sources.isNotEmpty ? '\nSource: ${story.sources.first.url}' : '';
     widget.onAskAgent('Tell me more about this news, explain it simply and what it means for me: "${story.title}". ${story.summary}$link');
@@ -242,12 +280,39 @@ class _BriefingsScreenState extends State<BriefingsScreen> {
               children: [
                 GradientText('Briefings', style: Theme.of(context).textTheme.displaySmall),
                 const SizedBox(height: 4),
-                Text(
-                  [
-                    if (next != null) 'Next at ${hhmm(next)}',
-                    '$_sourceCount sources',
-                  ].join(' · '),
-                  style: Theme.of(context).textTheme.bodySmall,
+                Row(
+                  children: [
+                    if (_offline) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Neon.amber.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(color: Neon.amber.withValues(alpha: 0.5)),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.cloud_off_rounded, size: 12, color: Neon.amber),
+                            SizedBox(width: 5),
+                            Text('Offline · saved on phone', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Neon.amber)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        [
+                          if (next != null && !_offline) 'Next at ${hhmm(next)}',
+                          if (!_offline) '$_sourceCount sources',
+                          if (_offline && _info != null) '${_info!.briefings.length} saved',
+                        ].join(' · '),
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

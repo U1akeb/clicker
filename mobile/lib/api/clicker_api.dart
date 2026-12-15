@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../briefing_store.dart';
+
 class ApprovalItem {
   ApprovalItem({
     required this.id,
@@ -227,7 +229,13 @@ class BriefingsInfo {
     required this.nextRunAt,
     required this.running,
     required this.lastError,
+    this.offline = false,
+    this.sourceCount,
   });
+
+  /// True when the PC couldn't be reached and this comes from the copies saved on the phone.
+  final bool offline;
+  final int? sourceCount;
 
   final List<BriefingSummary> briefings;
   final List<String> times;
@@ -707,8 +715,10 @@ class ClickerApi {
     return Overview.fromJson(res);
   }
 
-  Future<BriefingsInfo> fetchBriefings({int limit = 30}) async {
-    final res = await _request('GET', '/api/briefings?limit=$limit');
+  /// Saved briefings on the phone (set by the app). Lets Briefings work when the PC is off or unreachable.
+  BriefingStore? briefingStore;
+
+  static BriefingsInfo _briefingsInfo(Map<String, dynamic> res, {bool offline = false}) {
     final schedule = res['schedule'] as Map<String, dynamic>? ?? {};
     final lastError = res['lastError'] as Map<String, dynamic>?;
     return BriefingsInfo(
@@ -719,34 +729,116 @@ class ClickerApi {
       times: (schedule['times'] as List<dynamic>? ?? []).map((t) => t.toString()).toList(),
       enabled: schedule['enabled'] != false,
       nextRunAt: DateTime.tryParse(_str(schedule['nextRunAt']))?.toLocal(),
-      running: res['running'] == true,
-      lastError: _str(lastError?['message']),
+      running: !offline && res['running'] == true,
+      lastError: offline ? '' : _str(lastError?['message']),
+      offline: offline,
+      sourceCount: res['sourceCount'] is num ? (res['sourceCount'] as num).toInt() : null,
     );
   }
 
+  /// What the phone has saved, without asking the PC. Null when nothing is saved yet.
+  Future<BriefingsInfo?> cachedBriefings({int limit = 30}) async {
+    final store = briefingStore;
+    if (store == null) return null;
+    final list = await store.summaries(limit: limit);
+    if (list.isEmpty) return null;
+    final info = await store.loadInfo() ?? {};
+    return _briefingsInfo({...info, 'briefings': list}, offline: true);
+  }
+
+  Future<Briefing?> cachedBriefing(String id) async {
+    final json = await briefingStore?.loadBriefing(id);
+    return json == null ? null : Briefing.fromJson(json);
+  }
+
+  Future<BriefingsInfo> fetchBriefings({int limit = 30}) async {
+    final Map<String, dynamic> res;
+    try {
+      res = await _request('GET', '/api/briefings?limit=$limit');
+    } catch (e) {
+      final cached = await cachedBriefings(limit: limit);
+      if (cached == null) rethrow;
+      return cached;
+    }
+    final store = briefingStore;
+    if (store != null) {
+      final old = await store.loadInfo() ?? {};
+      await store.saveInfo({...old, 'schedule': res['schedule']});
+      _syncBriefings(store, res);
+    }
+    return _briefingsInfo(res);
+  }
+
+  /// Back online: send queued feedback, and download recent briefings the phone doesn't have yet.
+  Future<void> _syncBriefings(BriefingStore store, Map<String, dynamic> res) async {
+    try {
+      final pending = await store.pendingFeedback();
+      if (pending.isNotEmpty) {
+        final left = <Map<String, dynamic>>[];
+        for (final item in pending) {
+          try {
+            await _request('POST', '/api/briefings/feedback', body: item);
+          } catch (_) {
+            left.add(item);
+          }
+        }
+        await store.setPendingFeedback(left);
+      }
+      final ids = (res['briefings'] as List<dynamic>? ?? []).whereType<Map<String, dynamic>>().map((b) => _str(b['id'])).take(10);
+      for (final id in ids) {
+        if (await store.loadBriefing(id) != null) continue;
+        final full = await _request('GET', '/api/briefings/${Uri.encodeComponent(id)}');
+        await store.saveBriefing(full['briefing'] as Map<String, dynamic>);
+      }
+    } catch (_) {
+      // Try again next time.
+    }
+  }
+
   Future<Briefing> fetchBriefing(String id) async {
-    final res = await _request('GET', '/api/briefings/${Uri.encodeComponent(id)}');
-    return Briefing.fromJson(res['briefing'] as Map<String, dynamic>);
+    try {
+      final res = await _request('GET', '/api/briefings/${Uri.encodeComponent(id)}');
+      final json = res['briefing'] as Map<String, dynamic>;
+      await briefingStore?.saveBriefing(json);
+      return Briefing.fromJson(json);
+    } catch (e) {
+      final cached = await cachedBriefing(id);
+      if (cached == null) rethrow;
+      return cached;
+    }
   }
 
   Future<void> runBriefingNow() async {
     await _request('POST', '/api/briefings/run');
   }
 
-  Future<void> sendStoryFeedback(String briefingId, String storyId, String action) async {
-    await _request('POST', '/api/briefings/feedback', body: {
-      'briefingId': briefingId,
-      'storyId': storyId,
-      'action': action,
-    });
+  /// Returns false when the PC was unreachable: the change is kept on the phone and sent later.
+  Future<bool> sendStoryFeedback(String briefingId, String storyId, String action) async {
+    final body = {'briefingId': briefingId, 'storyId': storyId, 'action': action};
+    final store = briefingStore;
+    await store?.applyFeedback(briefingId, storyId, action);
+    try {
+      await _request('POST', '/api/briefings/feedback', body: body);
+      return true;
+    } catch (e) {
+      if (store == null || action == 'more') rethrow;
+      await store.setPendingFeedback([...await store.pendingFeedback(), body]);
+      return false;
+    }
   }
 
   Future<List<FeedSource>> fetchSources() async {
     final res = await _request('GET', '/api/sources');
-    return (res['sources'] as List<dynamic>? ?? [])
+    final sources = (res['sources'] as List<dynamic>? ?? [])
         .whereType<Map<String, dynamic>>()
         .map(FeedSource.fromJson)
         .toList();
+    final store = briefingStore;
+    if (store != null) {
+      final old = await store.loadInfo() ?? {};
+      await store.saveInfo({...old, 'sourceCount': sources.where((s) => s.enabled).length});
+    }
+    return sources;
   }
 
   Future<FeedSource> addSource({

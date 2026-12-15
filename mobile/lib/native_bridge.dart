@@ -89,6 +89,15 @@ class NativeBridge {
   static Future<bool> batteryUnrestricted() => _call('batteryUnrestricted');
   static Future<bool> requestBatteryUnrestricted() => _call('requestBatteryUnrestricted');
 
+  /// The app's private storage (kept until the app is uninstalled, unlike the cache).
+  static Future<String?> getFilesDir() async {
+    try {
+      return await _channel.invokeMethod<String>('getFilesDir');
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<String> getCacheDir() async {
     final path = await _channel.invokeMethod<String>('getCacheDir');
     return path ?? '/data/local/tmp';

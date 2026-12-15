@@ -130,6 +130,9 @@ class MainActivity : FlutterActivity() {
                         result.success(pendingLink)
                         pendingLink = null
                     }
+                    "getFilesDir" -> {
+                        result.success(filesDir.absolutePath)
+                    }
                     "getCacheDir" -> {
                         result.success(cacheDir.absolutePath)
                     }

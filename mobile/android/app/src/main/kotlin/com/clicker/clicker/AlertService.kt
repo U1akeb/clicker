@@ -118,7 +118,8 @@ class AlertService : Service() {
                     if (line.isBlank()) continue
                     val event = JSONObject(line)
                     if (event.optString("event") != "message") continue
-                    handle(event.optString("message"))
+                    val attachment = event.optJSONObject("attachment")?.optString("url") ?: ""
+                    handle(event.optString("message"), attachment)
                     prefs.edit().putString("alertsSince", event.optString("id")).apply()
                 }
             }
@@ -128,9 +129,13 @@ class AlertService : Service() {
         }
     }
 
-    private fun handle(message: String) {
+    private fun handle(message: String, attachmentUrl: String) {
         val token = Alerts.prefs(this).getString("bearerToken", "") ?: ""
         val alert = Alerts.decrypt(message, token) ?: return
+        // A new briefing comes with its full text: keep it on the phone so it can be read without the PC.
+        if (alert.kind == "briefing" && attachmentUrl.startsWith("https://")) {
+            runCatching { Alerts.saveBriefing(this, alert.id, attachmentUrl, token) }
+        }
         Alerts.show(this, alert)
     }
 
@@ -183,6 +188,41 @@ object Alerts {
             Alert(json.optString("kind", "info"), json.optString("title"), json.optString("body"), json.optString("id"))
         } catch (_: Exception) {
             null // not for us, or the key changed
+        }
+    }
+
+    /** Folder shared with the Flutter side (BriefingStore): one JSON file per briefing. */
+    fun briefingsDir(context: Context): java.io.File = java.io.File(context.filesDir, "briefings").apply { mkdirs() }
+
+    fun saveBriefing(context: Context, id: String, url: String, token: String) {
+        if (!Regex("^[\\w-]+$").matches(id)) return
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 20_000
+        conn.readTimeout = 30_000
+        val text = try {
+            conn.inputStream.bufferedReader().readText()
+        } finally {
+            conn.disconnect()
+        }
+        val json = decryptBlob(text.trim(), token) ?: return
+        val dir = briefingsDir(context)
+        val tmp = java.io.File(dir, "$id.json.tmp")
+        tmp.writeText(json)
+        tmp.renameTo(java.io.File(dir, "$id.json"))
+    }
+
+    /** "pp1z:" + base64(iv | AES-GCM ciphertext | tag) of gzipped JSON. */
+    fun decryptBlob(text: String, token: String): String? {
+        if (!text.startsWith("pp1z:") || token.isEmpty()) return null
+        return try {
+            val raw = Base64.decode(text.removePrefix("pp1z:"), Base64.DEFAULT)
+            val key = MessageDigest.getInstance("SHA-256").digest("pocketpc-alerts\n$token".toByteArray())
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, raw, 0, 12))
+            val zipped = cipher.doFinal(raw, 12, raw.size - 12)
+            java.util.zip.GZIPInputStream(zipped.inputStream()).bufferedReader(Charsets.UTF_8).readText()
+        } catch (_: Exception) {
+            null
         }
     }
 

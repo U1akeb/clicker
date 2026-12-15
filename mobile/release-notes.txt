@@ -1,4 +1,4 @@
-Pin a window: keep watching one app on the live screen, even when others open on top of it
-Tapping or typing in a pinned window brings it to the front on your PC
-Notifications built in: briefings, and approve or reject your agent right from the notification
-Live screen: scroll with one finger, zoom with two, type into text boxes
+Briefings now work without your PC: read them on mobile data, even when the PC is off
+New briefings are saved on your phone as soon as they're ready
+Save or dismiss stories offline; it syncs when your PC is back
+Fixed: alerts and auto-reconnect failing on slower internet connections
